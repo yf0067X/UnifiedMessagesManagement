@@ -236,5 +236,55 @@ class WeComSendOrderTest(unittest.TestCase):
         self.assertEqual("webhook", result["channel"])
 
 
+class ReplyStateTest(unittest.TestCase):
+    """直接点回复（没先点「标记已处理」）不能 409。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig_db = config.DB_PATH
+        self._orig_mode = config.MODE
+        config.MODE = "mock"
+        config.DB_PATH = os.path.join(self._tmp.name, "reply_state.db")
+        store.init_db()
+
+    def tearDown(self):
+        config.DB_PATH = self._orig_db
+        config.MODE = self._orig_mode
+        self._tmp.cleanup()
+
+    def _new_message(self):
+        from adapters import mock_feed
+        from core import service
+        result = service.receive("dingtalk", mock_feed.make_event("dingtalk"),
+                                 {}, preparsed=True, trusted=True)
+        return result["message_id"]
+
+    def test_reply_from_stored_auto_advances(self):
+        from core import service
+        message_id = self._new_message()
+        sent = {"ok": True, "platform_msg_id": "x", "error": "", "channel": "mock"}
+
+        with mock.patch.object(service.ADAPTERS["dingtalk"], "send", return_value=sent):
+            result = service.reply(message_id, "直接回复")
+
+        self.assertEqual("replied", result["result"])
+        traces = [t["status"] for t in store.get_traces(message_id)]
+        # 展示、处理两步要自动补上，用户在流水线里能看到它们确实发生过
+        self.assertIn("displayed", traces)
+        self.assertIn("processed", traces)
+
+    def test_reply_from_dead_is_still_rejected(self):
+        """终态不能被这条便利规则顺手放开。"""
+        from core import service, state_machine
+        message_id = self._new_message()
+        store.transition(message_id, "displayed")
+        store.transition(message_id, "processed")
+        store.transition(message_id, "replying")
+        store.transition(message_id, "send_failed")
+        store.transition(message_id, "dead")
+        with self.assertRaises(state_machine.IllegalTransition):
+            service.reply(message_id, "死信之后不能再回")
+
+
 if __name__ == "__main__":
     unittest.main()

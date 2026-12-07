@@ -213,6 +213,15 @@ def reply(message_id: str, text: str, simulate_failure: bool = False, simulate_d
     if not message:
         raise KeyError(f"消息 {message_id} 不存在")
 
+    # 用户很可能没点「标记已处理」，看到消息就直接写回复。
+    # 状态机不允许 stored/displayed → replying，硬转会抛 409，页面上只剩一句红字。
+    # 这里补上缺的两步，和 process() 的处理方式保持一致。
+    if message["status"] == "stored":
+        store.transition(message_id, "displayed", "用户打开详情，视为已展示")
+        message = store.get_message(message_id)
+    if message["status"] == "displayed":
+        message = store.transition(message_id, "processed", "用户直接回复，视为已处理")
+
     adapter = ADAPTERS[message["platform"]]
     store.transition(message_id, "replying", f"提交回复：{text[:20]}…" if len(text) > 20 else f"提交回复：{text}")
     _emit("send", "start", message_id, f"发往{config.PLATFORM_LABEL[message['platform']]}")
