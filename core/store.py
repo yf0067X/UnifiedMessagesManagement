@@ -8,6 +8,7 @@ import json
 import os
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 
 import config
@@ -372,8 +373,47 @@ def stats() -> dict:
     }
 
 
+def backup_database(keep: int = 10) -> str | None:
+    """把当前库文件拷一份到 data/backups/，返回相对路径。
+
+    为什么要有：真实平台发进来的消息（比如企业微信回调）删掉就永久没了，
+    而「清空重来」是演示时最容易误按的按钮。这里用 SQLite 自带的 backup API
+    而不是直接拷贝文件，避免 WAL 里还没落盘的数据被漏掉。
+    """
+    if not os.path.exists(config.DB_PATH):
+        return None
+    backup_dir = os.path.join(os.path.dirname(config.DB_PATH), "backups")
+    os.makedirs(backup_dir, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target = os.path.join(backup_dir, f"umm-{stamp}.db")
+    with _lock:
+        src = sqlite3.connect(config.DB_PATH, timeout=15)
+        try:
+            dst = sqlite3.connect(target)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+    # 只留最近 keep 份，别把磁盘堆满
+    olds = sorted(
+        (f for f in os.listdir(backup_dir) if f.startswith("umm-") and f.endswith(".db")),
+        reverse=True,
+    )
+    for name in olds[keep:]:
+        try:
+            os.remove(os.path.join(backup_dir, name))
+        except OSError:
+            pass
+    return os.path.relpath(target, os.path.dirname(config.DB_PATH))
+
+
 def reset_demo_data() -> None:
-    """清空演示数据，演示前点一下就有干净的初始状态。"""
+    """清空演示数据，演示前点一下就有干净的初始状态。
+
+    注意：调用方应先用 backup_database() 留一份快照，这里不做备份。
+    """
     with _lock, get_conn() as conn:
         conn.execute("DELETE FROM messages")
         conn.execute("DELETE FROM traces")

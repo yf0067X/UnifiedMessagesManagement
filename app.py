@@ -278,8 +278,11 @@ def create_app() -> Flask:
     @app.post("/api/reset")
     @login_required
     def api_reset():
+        # 清库前先留一份快照：真实平台发进来的消息删掉就找不回来了，
+        # 而「清空重来」是演示时最容易被顺手按下的按钮。
+        backup = store.backup_database()
         store.reset_demo_data()
-        return jsonify({"ok": True})
+        return jsonify({"ok": True, "backup": backup})
 
     # ------------------------------------------------------------ SSE
     @app.get("/api/stream")
