@@ -87,3 +87,47 @@ def make_duplicate(platform: str, message: dict) -> dict:
     dup["created_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     dup["updated_at"] = dup["created_at"]
     return dup
+
+
+# 演示用的待办标题，和两个平台各自的业务语境对得上
+_TODO_TITLES = {
+    "feishu": [
+        "把初赛提交包按清单过一遍",
+        "评审前补齐接口契约文档",
+        "确认周会时间改成周三还是周四",
+    ],
+    "dingtalk": [
+        "跟进审批流权限申请进度",
+        "值夜班时检查一遍告警规则",
+        "把压测报告发到运维群",
+    ],
+}
+
+
+def make_todo_event(platform: str, title: str | None = None, due_in_days: int | None = 2) -> dict:
+    """生成一条待办消息（msg_type=todo），用于演示跨平台待办聚合。
+
+    due_in_days 是相对今天的天数，None 表示没有截止时间。
+    """
+    scene = _SCENES[platform]
+    conversation = random.choice(scene["conversations"])
+    sender = random.choice(scene["senders"])
+    todo_title = title or random.choice(_TODO_TITLES[platform])
+
+    due_at = ""
+    if due_in_days is not None:
+        due_at = time.strftime("%Y-%m-%d", time.localtime(time.time() + due_in_days * 86400))
+
+    return make_message(
+        platform=platform,
+        event_id=f"todo_{uuid.uuid4().hex[:16]}",
+        conversation=conversation,
+        sender=sender,
+        msg_type="todo",
+        content={
+            "title": todo_title,
+            "detail": f"来自{conversation['name']}的待办，截止 {due_at or '未设置'}",
+            "owner": sender["name"],
+            "due_at": due_at,
+        },
+    )

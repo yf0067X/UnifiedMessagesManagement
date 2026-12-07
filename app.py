@@ -117,7 +117,8 @@ def create_app() -> Flask:
                     "next_states": state_machine.next_states(items[0]["status"]),
                 }
 
-            boot = {"messages": items, "overview": service.state_snapshot(), "detail": detail}
+            boot = {"messages": items, "overview": service.state_snapshot(), "detail": detail,
+                    "todos": service.list_todos(limit=50)}
 
         boot_json = json.dumps(boot, ensure_ascii=False).replace("</", "<\\/") if boot else "null"
         return render_template("index.html", mode=config.MODE, boot_json=boot_json)
@@ -156,6 +157,29 @@ def create_app() -> Flask:
             "next_states": state_machine.next_states(message["status"]),
             "status_label": config.STATUS_LABEL.get(message["status"], message["status"]),
         })
+
+    # ------------------------------------------------------------ 待办聚合
+    @app.get("/api/todos")
+    @login_required
+    def api_todos():
+        platform = request.args.get("platform") or None
+        state = request.args.get("state") or None
+        try:
+            limit = int(request.args.get("limit", 100))
+        except (TypeError, ValueError):
+            limit = 100
+        limit = max(1, min(limit, 500))
+        items = service.list_todos(platform=platform, state=state, limit=limit)
+        return jsonify({"items": items, "count": len(items), "stats": store.todo_stats()})
+
+    @app.post("/api/todos/<todo_id>/done")
+    @login_required
+    def api_todo_done(todo_id):
+        try:
+            todo = service.complete_todo(todo_id)
+        except Exception as e:
+            return _fail(e, "完成待办")
+        return jsonify({"ok": True, "todo": todo, "stats": store.todo_stats()})
 
     # ------------------------------------------------------------ 状态推进
     @app.post("/api/messages/<message_id>/display")
@@ -212,6 +236,17 @@ def create_app() -> Flask:
         data = request.get_json(silent=True) or {}
         try:
             return jsonify(service.duplicate_demo(data.get("platform", "feishu")))
+        except service.ReceiveError as e:
+            return jsonify({"ok": False, "code": "BAD_PLATFORM", "stage": e.stage, "error": e.reason}), 400
+
+    @app.post("/api/mock/todo")
+    @login_required
+    def api_mock_todo():
+        data = request.get_json(silent=True) or {}
+        platform = data.get("platform") or "feishu"
+        title = (data.get("title") or "").strip() or None
+        try:
+            return jsonify(service.create_mock_todo(platform, title))
         except service.ReceiveError as e:
             return jsonify({"ok": False, "code": "BAD_PLATFORM", "stage": e.stage, "error": e.reason}), 400
 

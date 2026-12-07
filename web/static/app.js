@@ -22,6 +22,10 @@ const state = {
   filter: '',
   logCount: 0,
   overview: null,
+  todos: [],
+  todoStats: null,
+  todoState: '',
+  todoPlatform: '',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -77,6 +81,7 @@ $('login-form').addEventListener('submit', async (e) => {
 async function boot() {
   await loadOverview();
   await loadMessages();
+  await loadTodos().catch(() => {});
   if (state.messages.length && !state.selectedId) {
     selectMessage(state.messages[0].id);
   }
@@ -312,11 +317,13 @@ function renderTimeline() {
 function renderStats() {
   if (!state.overview) return;
   const s = state.overview.stats;
+  const todoStats = state.overview.todos || { open: 0 };
   const cards = [
     { num: s.total, label: '累计消息' },
     { num: (s.by_platform.feishu || 0), label: '来自飞书' },
     { num: (s.by_platform.dingtalk || 0), label: '来自钉钉' },
     { num: (s.by_status.replied || 0) + (s.by_status.confirmed || 0), label: '已回复' },
+    { num: todoStats.open, label: '未完成待办' },
   ];
 
   $('stats').innerHTML = cards.map((c) => `
@@ -405,6 +412,98 @@ async function handleEvent(evt) {
     await loadOverview();
     if (state.selectedId === evt.message_id) await refreshDetail();
   }
+
+  if (evt.type === 'todo') {
+    await loadOverview();
+    if ($('todo-drawer').classList.contains('hidden')) {
+      // 抽屉没开的时候也要更新徽标，不然用户不知道有新待办
+      await loadTodos().catch(() => {});
+    } else {
+      await loadTodos();
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- 待办 */
+
+async function loadTodos() {
+  const params = new URLSearchParams();
+  if (state.todoState) params.set('state', state.todoState);
+  if (state.todoPlatform) params.set('platform', state.todoPlatform);
+
+  const data = await api(`/api/todos?${params.toString()}`);
+  state.todos = data.items;
+  state.todoStats = data.stats;
+  renderTodos();
+  renderTodoBadge();
+}
+
+function renderTodoBadge() {
+  const stats = state.todoStats;
+  const open = stats ? stats.open : state.todos.filter((t) => t.state === 'open').length;
+  const badge = $('todo-badge');
+  badge.textContent = open;
+  badge.classList.toggle('zero', open === 0);
+
+  if (stats) {
+    $('todo-summary').textContent = `未完成 ${stats.open} 条 · 已完成 ${stats.done} 条`;
+  }
+}
+
+function renderTodos() {
+  const box = $('todo-list');
+
+  if (!state.todos.length) {
+    box.innerHTML = '<div class="empty">当前筛选下没有待办</div>';
+    return;
+  }
+
+  box.innerHTML = state.todos.map((t) => {
+    const due = t.due_at
+      ? `<span class="todo-due ${t.overdue ? 'overdue' : ''}">截止 ${escapeHtml(t.due_at)}${t.overdue ? '（已逾期）' : ''}</span>`
+      : '<span class="todo-due">无截止时间</span>';
+    const owner = t.owner ? `<span>负责人 ${escapeHtml(t.owner)}</span>` : '';
+
+    return `
+      <div class="todo-item ${t.state === 'done' ? 'done' : ''}">
+        <div class="todo-top">
+          <span class="todo-dot" style="background:${t.platform_color}"></span>
+          <span class="todo-title">${escapeHtml(t.title)}</span>
+          <span class="platform-tag" style="background:${t.platform_color}">${escapeHtml(t.platform_label)}</span>
+        </div>
+        <div class="todo-meta">${due}${owner}</div>
+        <div class="todo-actions">
+          ${t.state === 'done'
+            ? '<span class="hint">已完成</span>'
+            : `<button class="btn-mini solid" data-done="${t.id}">标记完成</button>`}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('[data-done]').forEach((btn) => {
+    btn.addEventListener('click', () => completeTodo(btn.dataset.done));
+  });
+}
+
+async function completeTodo(id) {
+  try {
+    await api(`/api/todos/${id}/done`, { method: 'POST' });
+    await loadTodos();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+function openTodoDrawer() {
+  $('todo-drawer').classList.remove('hidden');
+  $('todo-overlay').classList.remove('hidden');
+  loadTodos().catch((e) => console.warn(e));
+}
+
+function closeTodoDrawer() {
+  $('todo-drawer').classList.add('hidden');
+  $('todo-overlay').classList.add('hidden');
 }
 
 /* ---------------------------------------------------------------- 日志 */
@@ -478,6 +577,8 @@ $('btn-reset').addEventListener('click', async () => {
   state.selectedId = null;
   state.detail = null;
   state.logCount = 0;
+  state.todos = [];
+  state.todoStats = { open: 0, done: 0 };
   $('log-list').innerHTML = '';
   $('log-count').textContent = '0 条';
   $('pipeline').innerHTML = '<div class="empty">选一条消息，这里会显示它走到哪一步</div>';
@@ -485,8 +586,10 @@ $('btn-reset').addEventListener('click', async () => {
   $('detail-body').innerHTML = '<div class="empty tall">从左边选一条消息</div>';
   $('detail-footer').classList.add('hidden');
   $('detail-status').textContent = '';
+  closeTodoDrawer();
   await loadMessages();
   await loadOverview();
+  await loadTodos();
 });
 
 $('btn-process').addEventListener('click', async () => {
@@ -500,6 +603,39 @@ $('btn-process').addEventListener('click', async () => {
 });
 
 $('btn-reply').addEventListener('click', doReply);
+
+$('btn-todos').addEventListener('click', openTodoDrawer);
+$('btn-todo-close').addEventListener('click', closeTodoDrawer);
+$('todo-overlay').addEventListener('click', closeTodoDrawer);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeTodoDrawer();
+});
+
+$('todo-state-filters').addEventListener('click', (e) => {
+  const btn = e.target.closest('.chip');
+  if (!btn) return;
+  $('todo-state-filters').querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+  btn.classList.add('active');
+  state.todoState = btn.dataset.state;
+  loadTodos().catch((err) => alert(err.message));
+});
+
+$('todo-platform-filters').addEventListener('click', (e) => {
+  const btn = e.target.closest('.chip');
+  if (!btn) return;
+  $('todo-platform-filters').querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+  btn.classList.add('active');
+  state.todoPlatform = btn.dataset.platform;
+  loadTodos().catch((err) => alert(err.message));
+});
+
+$('btn-todo-mock').addEventListener('click', async () => {
+  try {
+    const plat = Math.random() < 0.5 ? 'feishu' : 'dingtalk';
+    await api('/api/mock/todo', { method: 'POST', body: JSON.stringify({ platform: plat }) });
+    await loadTodos();
+  } catch (err) { alert(err.message); }
+});
 
 $('btn-confirm').addEventListener('click', async () => {
   if (!state.selectedId) return;
@@ -521,9 +657,12 @@ $('btn-confirm').addEventListener('click', async () => {
     showApp();
     state.messages = seed.messages;
     state.overview = seed.overview;
+    state.todos = seed.todos || [];
+    state.todoStats = seed.overview ? seed.overview.todos : null;
 
     renderPlatforms();
     renderStats();
+    renderTodoBadge();
 
     if (seed.detail) {
       state.selectedId = seed.detail.message.id;

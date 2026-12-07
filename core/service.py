@@ -125,6 +125,10 @@ def receive(platform: str, payload: dict, headers: dict | None = None,
     message = store.transition(message["id"], "stored", "解析通过，去重后入库")
     _emit("store", "ok", message["id"])
 
+    # 待办类消息顺手收进跨平台清单，前端不用再单独拉一次平台接口
+    if message["msg_type"] == "todo" and store.upsert_todo(message):
+        bus.publish({"type": "todo", "payload": store.get_todo(message["id"])})
+
     # 6. 推送前端
     _emit("push", "start", message["id"])
     bus.publish({"type": "message", "payload": message})
@@ -268,22 +272,54 @@ def confirm(message_id: str) -> dict:
 # ------------------------------------------------------------------ 演示辅助
 
 def seed_demo(count: int = 5) -> list[dict]:
-    """一次性灌几条历史消息，省得一打开页面是空的。"""
+    """一次性灌几条历史消息，省得一打开页面是空的。
+
+    每三条里掺一条待办，这样待办面板一进去就有东西可看，
+    不用先手动点一遍「模拟待办」。
+    """
     platforms = ["feishu", "dingtalk"]
     created = []
     for i in range(count):
         platform = platforms[i % len(platforms)]
-        payload = mock_feed.make_event(platform)
+        payload = mock_feed.make_todo_event(platform) if i % 3 == 2 else mock_feed.make_event(platform)
         result = receive(platform, payload, {}, preparsed=True)
         if result["result"] == "accepted":
             created.append(result["message_id"])
     return created
 
 
+# ------------------------------------------------------------------ 待办聚合
+
+def list_todos(platform: str | None = None, state: str | None = None, limit: int = 100) -> list[dict]:
+    """跨平台待办清单。展示字段和消息列表保持一致，前端少写一套渲染。"""
+    today = time.strftime("%Y-%m-%d")
+    todos = store.list_todos(platform=platform, state=state, limit=limit)
+    for todo in todos:
+        todo["platform_label"] = config.PLATFORM_LABEL.get(todo["platform"], todo["platform"])
+        todo["platform_color"] = config.PLATFORM_COLOR.get(todo["platform"], "#888")
+        todo["state_label"] = "已完成" if todo["state"] == "done" else "未完成"
+        # 只有没做完的待办才谈得上逾期
+        todo["overdue"] = bool(todo["due_at"]) and todo["state"] == "open" and todo["due_at"] < today
+    return todos
+
+
+def complete_todo(todo_id: str) -> dict:
+    """勾掉一条待办。重复勾选不算错，前端多点两次也不该报红。"""
+    return store.complete_todo(todo_id)
+
+
+def create_mock_todo(platform: str, title: str | None = None) -> dict:
+    """演示用：造一条待办消息，走完整接收链路，落进待办清单。"""
+    _require_adapter(platform)
+    payload = mock_feed.make_todo_event(platform, title=title)
+    return receive(platform, payload, {}, preparsed=True)
+
+
 def state_snapshot() -> dict:
     return {
         "mode": config.MODE,
         "stats": store.stats(),
+        "todos": store.todo_stats(),
         "platforms": [
             {"name": name, "label": config.PLATFORM_LABEL[name], "color": config.PLATFORM_COLOR[name], "ready": True}
             for name in ADAPTERS

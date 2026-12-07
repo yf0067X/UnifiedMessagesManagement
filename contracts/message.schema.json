@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/265532/UnifiedMessagesManagement/contracts/message.schema.json",
+  "title": "UnifiedMessage",
+  "description": "内部统一消息体。飞书、钉钉的原始事件先由 adapter 转成这个结构，之后核心服务、存储、前端只认这一套。字段与 core/schema.py 的 make_message 一一对应。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id", "platform", "event_id", "conversation", "sender",
+    "msg_type", "content", "reply_to", "status", "version", "created_at", "updated_at"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "内部主键，uuid4 的 32 位十六进制串。和平台事件 ID 无关，平台事件 ID 存 event_id。"
+    },
+    "platform": {
+      "enum": ["feishu", "dingtalk", "wecom"],
+      "description": "来源平台。wecom 目前只有占位，适配器未实现。"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "平台侧事件 ID，幂等键。飞书取 header.event_id，钉钉取 msgId；重复投递靠它拦。"
+    },
+    "conversation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"type": "string", "description": "飞书 chat_id / 钉钉 conversationId"},
+        "name": {"type": "string", "description": "会话展示名，取不到时退化为 ID 或发送人昵称"}
+      }
+    },
+    "sender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"type": "string", "description": "飞书 open_id / 钉钉 senderId（注意钉钉可能为加密串）"},
+        "name": {"type": "string", "description": "展示名"}
+      }
+    },
+    "msg_type": {
+      "enum": ["text", "file", "todo"],
+      "description": "消息类型。todo 是待办：入库时同步进待办清单（todos 表）。"
+    },
+    "content": {
+      "description": "内容结构由 msg_type 决定，见 allOf 中的条件约束。",
+      "oneOf": [
+        {"$ref": "#/$defs/textContent"},
+        {"$ref": "#/$defs/fileContent"},
+        {"$ref": "#/$defs/todoContent"}
+      ]
+    },
+    "reply_to": {
+      "type": ["string", "null"],
+      "description": "回复的目标消息 ID；普通入站消息为 null。"
+    },
+    "status": {
+      "enum": [
+        "received", "parse_failed", "stored", "displayed", "processed",
+        "replying", "replied", "send_failed", "confirmed", "ignored", "dead"
+      ],
+      "description": "当前状态。允许的流转见 docs/design/state-machine.md。"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "乐观锁版本号，每次状态流转 +1。"
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+      "description": "本地时间，格式 YYYY-MM-DD HH:MM:SS。"
+    },
+    "updated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"msg_type": {"const": "text"}}, "required": ["msg_type"]},
+      "then": {"properties": {"content": {"$ref": "#/$defs/textContent"}}}
+    },
+    {
+      "if": {"properties": {"msg_type": {"const": "file"}}, "required": ["msg_type"]},
+      "then": {"properties": {"content": {"$ref": "#/$defs/fileContent"}}}
+    },
+    {
+      "if": {"properties": {"msg_type": {"const": "todo"}}, "required": ["msg_type"]},
+      "then": {"properties": {"content": {"$ref": "#/$defs/todoContent"}}}
+    }
+  ],
+  "$defs": {
+    "textContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1}
+      }
+    },
+    "fileContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file_name"],
+      "properties": {
+        "file_name": {"type": "string", "minLength": 1},
+        "file_key": {"type": "string", "description": "飞书素材 file_key / 钉钉 media_id，可为空"}
+      }
+    },
+    "todoContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "detail": {"type": "string", "maxLength": 1000},
+        "owner": {"type": "string", "description": "负责人展示名"},
+        "due_at": {
+          "type": "string",
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "截止日期，空串表示不设截止"
+        }
+      }
+    }
+  },
+  "x-platform-mapping": {
+    "feishu": {
+      "event_id": "header.event_id（v2）或 event.event_id（v1）",
+      "conversation.id": "event.message.chat_id",
+      "sender.id": "event.sender.sender_id.open_id",
+      "msg_type": "event.message.msg_type（非 text 统一记为 file）",
+      "content.text": "JSON.parse(event.message.content).text"
+    },
+    "dingtalk": {
+      "event_id": "msgId",
+      "conversation.id": "conversationId",
+      "conversation.name": "conversationTitle，单聊缺失时取 senderNick",
+      "sender.id": "senderId（可能为加密串，不能直接用于发送）",
+      "sender.name": "senderNick",
+      "content.text": "text.content"
+    }
+  }
+}

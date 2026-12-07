@@ -35,6 +35,7 @@
     <div class="topbar-right">
       <div class="platform-chips" id="platform-chips"></div>
       <span class="mode-badge" id="mode-badge">模拟模式</span>
+      <button class="btn" id="btn-todos">待办<span class="todo-badge" id="todo-badge">0</span></button>
       <button class="btn" id="btn-push">模拟新消息</button>
       <button class="btn" id="btn-duplicate">投递重复事件</button>
       <button class="btn btn-ghost" id="btn-reset">清空重来</button>
@@ -106,6 +107,33 @@
     <div class="log-list" id="log-list"><div class="log-empty">消息进来时，这里会逐条显示验签、转换、去重、入库、推送、发送每一步的结果</div></div>
   </footer>
 </div>
+
+<div class="drawer-overlay hidden" id="todo-overlay"></div>
+<aside class="drawer hidden" id="todo-drawer" aria-label="跨平台待办">
+  <div class="drawer-head">
+    <div>
+      <h2>跨平台待办</h2>
+      <p class="drawer-sub" id="todo-summary">飞书、钉钉的待办收在一处</p>
+    </div>
+    <button class="btn btn-ghost" id="btn-todo-close">关闭</button>
+  </div>
+  <div class="drawer-toolbar">
+    <div class="filters" id="todo-state-filters">
+      <button class="chip active" data-state="">全部</button>
+      <button class="chip" data-state="open">未完成</button>
+      <button class="chip" data-state="done">已完成</button>
+    </div>
+    <div class="filters" id="todo-platform-filters">
+      <button class="chip active" data-platform="">所有平台</button>
+      <button class="chip" data-platform="feishu">飞书</button>
+      <button class="chip" data-platform="dingtalk">钉钉</button>
+    </div>
+    <button class="btn" id="btn-todo-mock">模拟一条待办</button>
+  </div>
+  <div class="todo-list" id="todo-list">
+    <div class="empty">还没有待办，点下面的「模拟一条待办」看看</div>
+  </div>
+</aside>
 
 <script>window.__BOOT__ = {{ boot_json|safe }};</script>
 <script src="/static/app.js"></script>

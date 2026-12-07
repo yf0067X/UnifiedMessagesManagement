@@ -366,6 +366,74 @@ input:focus, textarea:focus {
 .empty.tall { padding: 80px 16px; }
 .empty.small { padding: 14px; }
 
+/* ---------------------------------------------------------------- 待办抽屉 */
+.todo-badge {
+  display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px;
+  border-radius: 9px; background: var(--blue); color: #fff;
+  font-size: 10.5px; line-height: 18px; text-align: center; font-weight: 600;
+}
+
+.todo-badge.zero { background: #c7cedb; }
+
+.drawer-overlay {
+  position: fixed; inset: 0; background: rgba(16, 24, 40, .28);
+  z-index: 40;
+}
+
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: 420px; max-width: 92vw;
+  background: var(--card); box-shadow: -12px 0 40px rgba(16, 24, 40, .14);
+  z-index: 41; display: flex; flex-direction: column;
+  animation: slideIn .18s ease-out;
+}
+
+@keyframes slideIn { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+
+.drawer-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 16px 18px 12px; border-bottom: 1px solid var(--line);
+}
+
+.drawer-head h2 { font-size: 15px; }
+.drawer-sub { font-size: 11.5px; color: var(--text-3); }
+
+.drawer-toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 12px 18px; border-bottom: 1px solid var(--line);
+}
+
+.drawer-toolbar .filters { margin: 0; }
+
+.todo-list { flex: 1; overflow-y: auto; padding: 12px 18px 20px; }
+
+.todo-item {
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 11px 12px; margin-bottom: 9px; background: #fbfcfe;
+  transition: border-color .15s, background .15s;
+}
+
+.todo-item:hover { border-color: #d3dcec; background: #fff; }
+.todo-item.done { opacity: .66; }
+
+.todo-top { display: flex; align-items: center; gap: 8px; }
+.todo-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.todo-title { font-size: 13px; font-weight: 600; flex: 1; }
+.todo-item.done .todo-title { text-decoration: line-through; color: var(--text-2); }
+
+.todo-meta { font-size: 11px; color: var(--text-3); margin-top: 5px; display: flex; gap: 8px; flex-wrap: wrap; }
+.todo-due.overdue { color: var(--red); font-weight: 600; }
+
+.todo-actions { margin-top: 8px; display: flex; justify-content: flex-end; gap: 6px; }
+
+.btn-mini {
+  padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line);
+  background: #fff; font-size: 11.5px; color: var(--text-2); cursor: pointer;
+}
+
+.btn-mini:hover { border-color: var(--blue); color: var(--blue); }
+.btn-mini.solid { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn-mini.solid:hover { background: #1d4fd8; }
+
 /* ---------------------------------------------------------------- 响应式 */
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; }

@@ -38,7 +38,7 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS messages (
                 id              TEXT PRIMARY KEY,
                 platform        TEXT NOT NULL,
-                event_id        TEXT NOT NULL UNIQUE,   -- 幂等键：同一平台事件只允许一条
+                event_id        TEXT NOT NULL,          -- 和 platform 一起做幂等键
                 conversation_id TEXT NOT NULL,
                 conversation_name TEXT,
                 sender_id       TEXT NOT NULL,
@@ -49,7 +49,10 @@ def init_db() -> None:
                 status          TEXT NOT NULL,
                 version         INTEGER NOT NULL DEFAULT 1,   -- 乐观锁版本号
                 created_at      TEXT NOT NULL,
-                updated_at      TEXT NOT NULL
+                updated_at      TEXT NOT NULL,
+                -- 幂等键必须带平台：飞书的事件 ID 和钉钉的 msgId 各自独立编号，
+                -- 只按 event_id 唯一会让两个平台撞号，真实消息被当成重复丢掉
+                UNIQUE (platform, event_id)
             );
 
             CREATE TABLE IF NOT EXISTS traces (
@@ -60,11 +63,132 @@ def init_db() -> None:
                 note        TEXT
             );
 
+            -- 跨平台待办。msg_type=todo 的消息进来时自动生成一条，
+            -- 也可以由演示接口直接造一条不挂在消息上的待办。
+            CREATE TABLE IF NOT EXISTS todos (
+                id          TEXT PRIMARY KEY,
+                message_id  TEXT,
+                platform    TEXT NOT NULL,
+                event_id    TEXT NOT NULL,          -- 和 platform 一起做幂等键
+                title       TEXT NOT NULL,
+                detail      TEXT,
+                owner       TEXT,
+                due_at      TEXT,
+                state       TEXT NOT NULL DEFAULT 'open',   -- open / done
+                created_at  TEXT NOT NULL,
+                updated_at  TEXT NOT NULL,
+                UNIQUE (platform, event_id)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_messages_platform ON messages(platform);
             CREATE INDEX IF NOT EXISTS idx_traces_message ON traces(message_id);
+            CREATE INDEX IF NOT EXISTS idx_todos_state ON todos(state, due_at);
             """
         )
+        _migrate_to_platform_unique(conn)
+
+
+def _is_legacy_unique(conn, table: str) -> bool:
+    """判断老库的表是不是「event_id 单列唯一」。
+
+    直接读 sqlite_master 里的建表语句：老版本建表时写的是
+    `event_id TEXT NOT NULL UNIQUE`，新版本收紧成表级 UNIQUE(platform, event_id)。
+    去掉空白后比对，避免缩进和换行影响判断。
+    """
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+    ).fetchone()
+    if not row or not row["sql"]:
+        return False
+    compact = "".join(row["sql"].split()).upper()
+    return "UNIQUE(PLATFORM,EVENT_ID)" not in compact and "EVENT_IDTEXTNOTNULLUNIQUE" in compact
+
+
+def _migrate_to_platform_unique(conn) -> None:
+    """把老库的「event_id 唯一」升级成「platform + event_id 唯一」。
+
+    SQLite 不能直接改约束，只能建新表搬数据：改名 -> 建新表 -> INSERT SELECT -> 删旧表。
+    顺序执行，任何一步报错都会抛出，不会被静默吞掉；迁移前建议先备份 umm.db。
+    """
+    legacy = [t for t in ("messages", "todos") if _is_legacy_unique(conn, t)]
+    if not legacy:
+        return
+
+    if "messages" in legacy:
+        conn.executescript(
+            """
+            ALTER TABLE messages RENAME TO messages_v1;
+            CREATE TABLE messages (
+                id              TEXT PRIMARY KEY,
+                platform        TEXT NOT NULL,
+                event_id        TEXT NOT NULL,
+                conversation_id TEXT NOT NULL,
+                conversation_name TEXT,
+                sender_id       TEXT NOT NULL,
+                sender_name     TEXT NOT NULL,
+                msg_type        TEXT NOT NULL,
+                content         TEXT NOT NULL,
+                reply_to        TEXT,
+                status          TEXT NOT NULL,
+                version         INTEGER NOT NULL DEFAULT 1,
+                created_at      TEXT NOT NULL,
+                updated_at      TEXT NOT NULL,
+                UNIQUE (platform, event_id)
+            );
+            INSERT INTO messages (
+                id, platform, event_id, conversation_id, conversation_name,
+                sender_id, sender_name, msg_type, content, reply_to,
+                status, version, created_at, updated_at
+            )
+            SELECT
+                id, platform, event_id, conversation_id, conversation_name,
+                sender_id, sender_name, msg_type, content, reply_to,
+                status, version, created_at, updated_at
+            FROM messages_v1;
+            DROP TABLE messages_v1;
+            """
+        )
+
+    if "todos" in legacy:
+        conn.executescript(
+            """
+            ALTER TABLE todos RENAME TO todos_v1;
+            CREATE TABLE todos (
+                id          TEXT PRIMARY KEY,
+                message_id  TEXT,
+                platform    TEXT NOT NULL,
+                event_id    TEXT NOT NULL,
+                title       TEXT NOT NULL,
+                detail      TEXT,
+                owner       TEXT,
+                due_at      TEXT,
+                state       TEXT NOT NULL DEFAULT 'open',
+                created_at  TEXT NOT NULL,
+                updated_at  TEXT NOT NULL,
+                UNIQUE (platform, event_id)
+            );
+            INSERT INTO todos (
+                id, message_id, platform, event_id, title, detail,
+                owner, due_at, state, created_at, updated_at
+            )
+            SELECT
+                id, message_id, platform, event_id, title, detail,
+                owner, due_at, state, created_at, updated_at
+            FROM todos_v1;
+            DROP TABLE todos_v1;
+            """
+        )
+
+    # 改表名会带走旧索引，搬完数据要按新表重建
+    conn.executescript(
+        """
+        CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_messages_platform ON messages(platform);
+        CREATE INDEX IF NOT EXISTS idx_traces_message ON traces(message_id);
+        CREATE INDEX IF NOT EXISTS idx_todos_state ON todos(state, due_at);
+        """
+    )
 
 
 def _row_to_message(row) -> dict:
@@ -253,3 +377,120 @@ def reset_demo_data() -> None:
     with _lock, get_conn() as conn:
         conn.execute("DELETE FROM messages")
         conn.execute("DELETE FROM traces")
+        conn.execute("DELETE FROM todos")
+
+
+# ------------------------------------------------------------------ 待办
+
+def _row_to_todo(row) -> dict:
+    return {
+        "id": row["id"],
+        "message_id": row["message_id"],
+        "platform": row["platform"],
+        "event_id": row["event_id"],
+        "title": row["title"],
+        "detail": row["detail"],
+        "owner": row["owner"],
+        "due_at": row["due_at"],
+        "state": row["state"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def upsert_todo(message: dict) -> bool:
+    """把一条 msg_type=todo 的消息收进待办清单。
+
+    event_id 上同样有 UNIQUE 约束：同一条待办消息重复投递时，
+    消息层先被去重拦掉，这里再加一层，保证清单里不会出现两条一样的。
+    返回 True 表示确实新增了一条。
+    """
+    content = message.get("content", {})
+    title = (content.get("title") or "").strip()
+    if not title:
+        return False
+
+    with _lock, get_conn() as conn:
+        cur = conn.execute(
+            """
+            INSERT OR IGNORE INTO todos (
+                id, message_id, platform, event_id, title, detail,
+                owner, due_at, state, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+            """,
+            (
+                message["id"],
+                message["id"],
+                message["platform"],
+                message["event_id"],
+                title,
+                content.get("detail", ""),
+                content.get("owner", ""),
+                content.get("due_at", ""),
+                message["created_at"],
+                message["updated_at"],
+            ),
+        )
+        return cur.rowcount > 0
+
+
+def list_todos(platform: str | None = None, state: str | None = None, limit: int = 100) -> list[dict]:
+    """按平台、状态筛待办。排序规则：没做完的在前，同组按截止时间近的在前。"""
+    sql = "SELECT * FROM todos WHERE 1=1"
+    args: list = []
+    if platform:
+        sql += " AND platform = ?"
+        args.append(platform)
+    if state:
+        sql += " AND state = ?"
+        args.append(state)
+    sql += " ORDER BY CASE state WHEN 'open' THEN 0 ELSE 1 END, COALESCE(due_at, '9999'), created_at DESC LIMIT ?"
+    args.append(limit)
+
+    with get_conn() as conn:
+        rows = conn.execute(sql, args).fetchall()
+        return [_row_to_todo(r) for r in rows]
+
+
+def get_todo(todo_id: str) -> dict | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM todos WHERE id = ?", (todo_id,)).fetchone()
+        return _row_to_todo(row) if row else None
+
+
+def complete_todo(todo_id: str) -> dict:
+    """勾掉一条待办。重复勾选不报错，返回当前状态就行。"""
+    with _lock, get_conn() as conn:
+        row = conn.execute("SELECT id, message_id, state FROM todos WHERE id = ?", (todo_id,)).fetchone()
+        if not row:
+            raise KeyError(f"待办 {todo_id} 不存在")
+        if row["state"] != "done":
+            conn.execute(
+                "UPDATE todos SET state = 'done', updated_at = ? WHERE id = ?",
+                (now_iso(), todo_id),
+            )
+            if row["message_id"]:
+                conn.execute(
+                    "INSERT INTO traces (message_id, status, at, note) VALUES (?, ?, ?, ?)",
+                    (row["message_id"], "todo_done", now_iso(), "待办已在统一入口勾选完成"),
+                )
+    return get_todo(todo_id)
+
+
+def todo_stats() -> dict:
+    """待办面板的计数：未完成按平台分开，加上总数。"""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT platform, state, COUNT(*) AS n FROM todos GROUP BY platform, state"
+        ).fetchall()
+
+    by_platform: dict[str, int] = {}
+    open_total = 0
+    done_total = 0
+    for row in rows:
+        if row["state"] == "open":
+            by_platform[row["platform"]] = by_platform.get(row["platform"], 0) + row["n"]
+            open_total += row["n"]
+        else:
+            done_total += row["n"]
+    return {"open": open_total, "done": done_total, "open_by_platform": by_platform}
