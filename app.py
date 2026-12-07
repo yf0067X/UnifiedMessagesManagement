@@ -424,6 +424,12 @@ def _open_browser_later(url: str, delay: float = 1.5) -> None:
 if __name__ == "__main__":
     app = create_app()
 
+    # 藏掉 Server 头里的 Werkzeug/Python 版本号：没必要把「我用的是哪个框架哪个解释器」
+    # 主动告诉外面，扫漏洞的脚本就是拿这个来对号的。
+    from werkzeug.serving import WSGIRequestHandler
+    WSGIRequestHandler.server_version = "umm"
+    WSGIRequestHandler.sys_version = ""
+
     # 只在模拟模式灌演示数据。这里判的是「库空不空」，不是先清再灌：
     # 长连接收到的真实消息和 MODE 无关（模拟模式下也开着 Stream），
     # 以前无条件清库，一重启就把真人发来的消息连锅端了。

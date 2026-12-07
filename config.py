@@ -102,8 +102,10 @@ WECOM = {
 # 演示用 SQLite，单文件，零依赖。换 MySQL 时只改 core/store.py 一处。
 DB_PATH = os.getenv("UMM_DB_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "umm.db"))
 
-HOST = os.getenv("UMM_HOST", "127.0.0.1")
-PORT = int(os.getenv("UMM_PORT", "8000"))
+# or 兜底：环境变量被写成空串（`set UMM_PORT=` 这种）时不要直接崩，
+# 否则报的是一句让人摸不着头脑的 int('') ValueError。
+HOST = os.getenv("UMM_HOST") or "127.0.0.1"
+PORT = int(os.getenv("UMM_PORT") or "8000")
 
 # 统一入口登录口令。演示模式给个简单的，生产换成数据库校验。
 DEMO_USER = os.getenv("UMM_USER", "demo")

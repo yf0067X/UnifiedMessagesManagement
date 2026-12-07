@@ -310,7 +310,6 @@ def seed_demo(count: int = 5) -> list[dict]:
         payload = mock_feed.make_todo_event(platform) if i % 3 == 2 else mock_feed.make_event(platform)
         # 这里的 payload 是进程内造的演示数据，没有平台签名；一旦 .env 里配了真实的
         # 企业微信 Token，verify() 会按官方规则真算签名并拒绝，所以必须标 trusted。
-        # 企业微信 Token，verify() 会按官方规则真算签名并拒绝，所以必须标 trusted。
         result = receive(platform, payload, {}, preparsed=True, trusted=True)
         if result["result"] == "accepted":
             created.append(result["message_id"])
@@ -341,7 +340,8 @@ def create_mock_todo(platform: str, title: str | None = None) -> dict:
     """演示用：造一条待办消息，走完整接收链路，落进待办清单。"""
     _require_adapter(platform)
     payload = mock_feed.make_todo_event(platform, title=title)
-    return receive(platform, payload, {}, preparsed=True)
+    # 同 receive_mock：事件是本进程造的，没有平台签名，配了真实 Token 时必须标 trusted。
+    return receive(platform, payload, {}, preparsed=True, trusted=True)
 
 
 def state_snapshot() -> dict:

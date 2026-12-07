@@ -395,9 +395,14 @@ def test_reset_and_logout(c):
 
 def main():
     parser = argparse.ArgumentParser(description="统一消息管理端到端功能验收")
-    parser.add_argument("--base", default="http://127.0.0.1:8000", help="服务地址")
+    # --base 故意没有默认值：这个脚本会「清空重来」，默认打到 8000 就等于
+    # 把正在演示的库顺手洗了。必须显式给地址，逼人先想清楚打的是哪个实例。
+    parser.add_argument("--base", required=True, help="服务地址，如 http://127.0.0.1:8023（会清空该实例的数据）")
     parser.add_argument("--report", help="把结果另存为 JSON 的路径")
     args = parser.parse_args()
+
+    print(f"目标实例：{args.base}")
+    print("注意：本脚本会调用 /api/reset 清空该实例的消息与待办，别对着演示库跑。\n")
 
     c = Client(args.base)
     started = time.time()
