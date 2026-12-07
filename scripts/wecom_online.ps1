@@ -22,7 +22,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $urlFile = Join-Path $root "data\public_url.txt"
 
-function Get-TunnelUrl {
+function Get-TunnelUrl([switch]$LogOnly) {
     # 从隧道日志里捞最新的一条 https 地址；日志由 npx 写，重启后会追加，所以取最后一条
     $log = Join-Path $env:TEMP "umm-tm-online.out"
     if (Test-Path $log) {
@@ -31,6 +31,7 @@ function Get-TunnelUrl {
             Select-Object -Last 1
         if ($m) { return ($m.Matches[0].Value) }
     }
+    if ($LogOnly) { return $null }
     # 日志被清过（或隧道是手工起的），退回上次记下的地址
     if (Test-Path $urlFile) {
         $saved = (Get-Content $urlFile -ErrorAction SilentlyContinue | Select-Object -First 1)
@@ -101,7 +102,10 @@ if (-not $relayAlive) {
 
 # 3) 隧道
 if (-not $url -or -not $tunnelProc) {
-    $npx = (Get-Command npx -ErrorAction SilentlyContinue).Source
+    # Get-Command npx 在有些环境只回 npx.ps1（PowerShell 脚本），Start-Process 不能直接跑，
+    # 会报「%1 不是有效的 Win32 应用程序」。优先取 npx.cmd 这个可执行垫片。
+    $npx = (Get-Command npx.cmd -ErrorAction SilentlyContinue).Source
+    if (-not $npx) { $npx = (Get-Command npx -ErrorAction SilentlyContinue).Source }
     if (-not $npx) { Write-Output "没找到 npx，装 Node.js 后重试。"; exit 1 }
     $log = Join-Path $env:TEMP "umm-tm-online.out"
     Remove-Item $log -ErrorAction SilentlyContinue
@@ -110,9 +114,12 @@ if (-not $url -or -not $tunnelProc) {
         -RedirectStandardError (Join-Path $env:TEMP "umm-tm-online.err")
     for ($i = 0; $i -lt 40; $i++) {
         Start-Sleep 1
-        $url = Get-TunnelUrl
+        # 刚清了日志，这段时间只信隧道自己打印的新地址；存档文件里是上一次的旧域名，
+        # 拿它当命中会把过期 URL 再写一遍。
+        $url = Get-TunnelUrl -LogOnly
         if ($url) { break }
     }
+    if (-not $url) { $url = Get-TunnelUrl }
     if (-not $url) {
         Write-Output "没拿到公网地址，日志：$log"
         Get-Content $log -Tail 8 -ErrorAction SilentlyContinue
