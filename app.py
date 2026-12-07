@@ -17,6 +17,7 @@ import queue
 import secrets
 import threading
 import time
+import webbrowser
 from functools import wraps
 
 from flask import Flask, Response, jsonify, redirect, render_template, request, session
@@ -354,6 +355,22 @@ def _mock_ticker() -> None:
                 pass
 
 
+def _open_browser_later(url: str, delay: float = 1.5) -> None:
+    """稍等一秒半再开浏览器，避免页面先到、服务还没监听。
+
+    只有本地双击启动脚本时才开（UMM_OPEN_BROWSER=1），服务器上不打扰。
+    """
+
+    def run() -> None:
+        time.sleep(delay)
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass  # 打不开浏览器不影响服务本身
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 if __name__ == "__main__":
     app = create_app()
 
@@ -378,4 +395,8 @@ if __name__ == "__main__":
 
     print(f"统一消息管理入口已启动：http://{config.HOST}:{config.PORT}")
     print(f"运行模式：{config.MODE}   演示账号：{config.DEMO_USER} / {config.DEMO_PASSWORD}")
+
+    if os.getenv("UMM_OPEN_BROWSER", "0") == "1":
+        _open_browser_later(f"http://{config.HOST}:{config.PORT}")
+
     app.run(host=config.HOST, port=config.PORT, threaded=True, debug=False)

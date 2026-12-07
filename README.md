@@ -37,12 +37,15 @@ UnifiedMessagesManagement/
 
 ## 快速开始
 
+**Windows 上最省事：双击 `start.bat`。** 它会自动用 `.venv` 里的解释器启动，浏览器自动打开 <http://127.0.0.1:8000>，登录 `demo / demo1234`。首次运行如果还没有虚拟环境，脚本会自己建并装依赖。停止服务用 `stop.bat`，或直接关掉那个命令行窗口。
+
+手动启动：
+
 ```bash
 pip install -r requirements.txt
 python app.py
 ```
 
-打开 http://127.0.0.1:8000 ，用 `demo / demo1234` 登录（账号口令见 `.env` 里的 `UMM_USER` / `UMM_PASSWORD`）。
 默认是模拟模式，不需要任何平台凭证就能跑通「接收 → 展示 → 处理 → 回复 → 状态回流」，右上角「待办」打开跨平台待办抽屉。
 
 接真实平台看 `docs/飞书接入指南.md`、`docs/钉钉接入指南.md`；部署到 Linux 服务器或容器看 `docs/deployment.md`（含在 Ubuntu 22.04 + Python 3.12 上的实测记录）；跑起来之后的实测记录在 `docs/验证记录.md`。
