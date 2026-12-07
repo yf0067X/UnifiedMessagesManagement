@@ -16,7 +16,8 @@
   → 网页 `POST /api/messages/<id>/reply` 走应用 API 回复，`channel=app`、`result=replied`，平台 msgid 落库；
   轨迹 `received→stored→displayed→processed→replying→replied` 完整。证据见 `docs/验收记录-功能测试.md` 第十二节。
 - **生产启动链路补齐（本轮）**：模拟推送滴答、钉钉长连接从 `__main__` 移入 `create_app()` 并加单次守卫，
-  gunicorn 拉起时长连接自动启动；`Dockerfile` 改装 `requirements-prod.txt`，用 `gunicorn -k gthread -w 1 --threads 8 --timeout 120 app:create_app()`。
+  gunicorn 拉起时长连接自动启动；`Dockerfile` 与 `scripts/deploy_vps.sh` 都改装 `requirements-prod.txt`，
+  用 `gunicorn -k gthread -w 1 --threads 8 --timeout 120 app:create_app()`。本地提交 `f84ba25`、`68c5b1c`。
 - 历史改动（保留备查）：原路回复三级降级 + 企微按人回；未处理直接回复自动补两步、终态拒绝；终态消息前端禁用回复入口；
   `verify_all.ps1` 显式钉 mock 模式。详见验收记录第八/十/十一节。
 - 实测基线：单测 130 条全绿；`verify_all.ps1` 全绿（端到端 75、安全 28、企微加密回调 3 步）；演示库未被验收脚本触碰。
