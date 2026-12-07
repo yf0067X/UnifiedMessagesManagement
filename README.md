@@ -39,7 +39,7 @@ UnifiedMessagesManagement/
 
 **Windows 上最省事：双击 `start.bat`。** 它会自动用 `.venv` 里的解释器启动，浏览器自动打开 <http://127.0.0.1:8000>，登录 `demo / demo1234`。首次运行如果还没有虚拟环境，脚本会自己建并装依赖。停止服务用 `stop.bat`，或直接关掉那个命令行窗口。
 
-**想让别人从公网访问（评审远程看、企业微信回调）：** 本机在运营商 NAT 后面没有公网 IP，用 `.\scripts\tunnel.ps1 -Provider cpolar -Token 你的authtoken` 起内网穿透，脚本会把公网 https 地址打印出来。各方案实测对比见 `docs/企业微信接入指南.md` 的 3.1 节。
+**想让别人从公网访问（评审远程看、企业微信回调）：** 本机在运营商 NAT 后面没有公网 IP，用 `.\scripts\tunnel.ps1 -Provider tunnelmole`（免注册，已验证能让企业微信回调保存成功）或 `-Provider cpolar -Token 你的authtoken`（要注册，更稳）起内网穿透，脚本会把公网 https 地址打印出来。企业微信真实接收已按这条路径打通，见 `docs/images/wecom-real-receive.png`；各方案实测对比在 `docs/企业微信接入指南.md` 的 3.1 节。
 
 手动启动：
 
