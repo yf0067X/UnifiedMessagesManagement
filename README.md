@@ -1,96 +1,87 @@
 # UnifiedMessagesManagement
 
-飞书和钉钉的消息、待办分散在两个客户端里，来回切换容易漏事。这个项目把两边收进一个网页：新消息实时进来，读完可以直接回复，发送结果和状态再同步回页面。
+多平台连接器与统一消息管理：在统一 Web 入口完成飞书、钉钉等平台的消息接收、集中展示、处理、回复和状态回流，并提供可独立部署的比赛作品（智能应用创新开发大赛初赛项目）。
 
-参赛项目，对应智能应用创新开发大赛赛题 A「多平台连接器与统一消息管理」。
+## 目录结构
 
-## 目前进度
-
-仓库里现在只有文档，代码还没进来。
-
-| 模块 | 状态 |
-|---|---|
-| 需求分析 | 完成，v1.1 |
-| 架构设计与接口契约 | 进行中 |
-| 飞书 Adapter | 未开始 |
-| 钉钉 Adapter | 未开始 |
-| Web 统一入口 | 未开始 |
-| Docker 部署包 | 未开始 |
-
-最后更新：2026-11-15
-
-## 闭环怎么走
-
-```mermaid
-flowchart LR
-    A[平台消息事件] --> B[Adapter 验签 / 格式转换]
-    B --> C[幂等去重 / 入库]
-    C --> D[消息核心服务]
-    D -->|WebSocket| E[Web 统一入口]
-    E -->|用户回复| F[Adapter 转平台格式]
-    F --> G[平台开放 API]
-    G --> H[发送回执]
-    H --> I[状态机更新]
-    I -->|状态回流| E
+```
+UnifiedMessagesManagement/
+├── AGENTS.md                      # Agent 协作协议（所有 AI 工具先读）
+├── .harness/                      # 任务状态、角色、门禁与证据
+├── docs/                          # 需求基线、设计文档等赛事资料
+├── contracts/                     # G2 可执行契约（占位待补）
+└── demo/                          # 演示模块
+    └── 统一消息管理_初赛提交/      # 初赛提交版本（2026-11-17 final）
+        ├── app.py                 # 应用入口
+        ├── config.py              # 配置
+        ├── adapters/              # 钉钉 / 飞书等消息平台适配器
+        ├── core/                  # 消息总线、状态机、存储等核心逻辑
+        ├── web/                   # Web 界面（templates + static）
+        ├── tests/                 # 单元测试
+        ├── docs/                  # 架构、接入指南、验证记录
+        ├── Dockerfile             # 容器化部署
+        └── docker-compose.yml
 ```
 
-这条链路有一条硬要求：不能只做接收，也不能只做转发。用户在网页上的动作要能驱动平台侧真正发出消息，发送结果还得回到页面上看得见、查得到。只实现单向接收的方案，赛题明确不认。
+## 快速开始（Demo）
 
-## 做什么
+```bash
+cd demo/统一消息管理_初赛提交
+pip install -r requirements.txt
+python app.py
+```
 
-**必须实现**
+详见 `demo/统一消息管理_初赛提交/README.md`。
 
-- 飞书、钉钉两个平台的连接器，走官方开放 API 和 Webhook
-- 消息格式双向转换：平台格式 ↔ 内部标准格式
-- 网页端消息流展示、WebSocket 实时推送
-- 从网页发送文本和文件到指定平台、指定会话
-- 消息状态机：接收 → 展示 → 处理 → 回复 → 确认，异常状态可见可重试
+## 项目 Harness
 
-**视进度实现**
+本仓库包含工具无关的 Harness 工程。DeepSeek Harness、WorkBuddy、其他 IDE Agent 或人工都使用同一份任务状态、角色权限、验证规则与交接协议，不依赖某个聊天会话的记忆。
 
-- 跨平台待办聚合
-- 企业微信 Adapter（附加分，对接三个平台 +3）
-- AI 消息摘要与分类（评分项）
+### 初始化
 
-**明确不做**
+```bash
+# Linux / macOS / Git Bash
+./init.sh
 
-- 微信个人号对接：没有合规的开放 API
-- 原生移动 App：本期只做 Web 入口
-- 音视频通话、审批、日历、考勤等消息之外的业务
-- 多租户和复杂权限体系：定位单用户 / 单团队
+# Windows PowerShell
+./init.ps1
+```
 
-## 技术栈（计划，待架构评审后冻结）
+或直接运行：
 
-| 层 | 选型 |
-|---|---|
-| 后端 | Java Spring Boot |
-| 前端 | Vue 3 + Ant Design |
-| 存储 | MySQL + Redis |
-| 通信 | REST + WebSocket |
-| 部署 | Docker / Docker Compose |
+```bash
+python .harness/scripts/harness.py bootstrap
+python .harness/scripts/harness.py status
+```
 
-## 文档
+### 每个 AI 会话的入口
 
-| 文件 | 内容 |
-|---|---|
-| [docs/需求分析文档.md](docs/需求分析文档.md) | 需求基线：用户旅程、功能需求 MoSCoW 分级、13 条非功能需求、追溯矩阵 |
-| [docs/index.md](docs/index.md) | 项目路线图、阶段划分、里程碑与风险预案 |
-| [docs/智能应用创新开发大赛_比赛设计文档.md](docs/智能应用创新开发大赛_比赛设计文档.md) | 赛题原文与评分标准 |
+1. 阅读 `AGENTS.md` 和对应 `.harness/roles/*.md`。
+2. 运行 `doctor`、`validate`、`status`，查看 Git 日志和 `.harness/progress.md`。
+3. 只领取一个已解锁任务；`verification.ready=false` 时先补验证规则。
+4. 用实际文件和可重跑命令验证，不手工修改 `passes`。
+5. 更新交接并小步提交；未经明确批准不 push、不发布、不向真实用户发消息。
 
-## 时间节点
+### 常用命令
 
-| 节点 | 日期 | 要交的东西 |
-|---|---|---|
-| 初赛 | 11/20 | 设计文档、可行性分析、平台收发验证截图、源码初版 |
-| 决赛 | 12/20 | 完整作品、5–8 分钟闭环演示视频、现场答辩 |
+```bash
+python .harness/scripts/harness.py status
+python .harness/scripts/harness.py verify TASK_ID
+python .harness/scripts/harness.py gate G1
+python .harness/scripts/harness.py ci
+python -m unittest discover -s .harness/scripts -p "test_*.py"
+```
 
-## 本地运行
+人工任务额外使用 `--human-approved-by "真实姓名"`。DSH 角色与结构化输出映射见 `.harness/dsh/README.md`。
 
-代码尚未提交，暂时没有启动方式。脚手架落地后本节会补上 `docker compose up` 的操作步骤。
+**外部信任锚**：GitHub 的 `main` 分支应启用强制 PR、CODEOWNERS Owner 审查和 `harness` 必需状态检查，配置见 `.github/CODEOWNERS`。CI 会运行 `history <BASE> HEAD`，把每个 `passes=false→true` 状态变化绑定到 Git 提交和独立证据；仓库内文件不能替代分支保护。
 
-## 参与开发
+## 文档与当前计划
 
-1. 把 GitHub 用户名发给仓库所有者，加进 Collaborators（Write 权限）
-2. 收到邀请邮件后点 Accept
-3. 克隆仓库：`git clone https://github.com/265532/UnifiedMessagesManagement.git`
-4. 提交前配好身份：`git config --global user.name "..."`、`git config --global user.email "..."`
+- `docs/index.md`：原始 Super Agent 管理计划。
+- `docs/需求分析文档.md`：需求基线候选。
+- `docs/harness-design.md`：Harness 架构与不变量。
+- `.harness/execution-plan.json`：2026-11-13 重排后的当前执行计划。
+- `contracts/` 与 `docs/design/`：G2 可执行契约和设计交付物。
+
+**当前不是产品完成态。** Harness 任务为 0/33；`demo/` 内为初赛提交快照（40 个单测可跑，详见其 README 与验证记录），尚未映射进 harness 任务与证据体系。G0 需要人工账号/连通证据，G1/G2 需按依赖逐步验证。实时状态以 `status` 命令为准。
