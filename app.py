@@ -28,6 +28,28 @@ from adapters.wecom import parse_xml as parse_wecom_xml
 from core import bus, schema, service, state_machine, store
 
 
+# 后台线程只起一次：工厂可能被多次调用（测试、热重载），不能每次都再拉一条线程。
+_bg_lock = threading.Lock()
+_bg_started = False
+
+
+def _start_background_threads() -> None:
+    """拉起与 Web 请求无关的后台线程：模拟推送滴答、钉钉长连接。
+
+    放在工厂里而不是只写在 ``__main__`` 下，是为了生产用 gunicorn 等 WSGI
+    服务器拉起时，钉钉长连接也能跟着启动；``python app.py`` 本地开发同样走这里。
+    """
+    global _bg_started
+    with _bg_lock:
+        if _bg_started:
+            return
+        _bg_started = True
+
+    threading.Thread(target=_mock_ticker, daemon=True).start()
+    if config.DINGTALK_STREAM_ENABLED:
+        get_stream_runner().start()
+
+
 def create_app() -> Flask:
     app = Flask(__name__, template_folder="web/templates", static_folder="web/static")
     # 会话签名密钥。多实例部署时必须固定，否则各副本密钥不同，
@@ -394,6 +416,7 @@ def create_app() -> Flask:
             "dingtalk_stream": get_stream_runner().status(),
         })
 
+    _start_background_threads()
     return app
 
 
@@ -445,12 +468,7 @@ if __name__ == "__main__":
     else:
         print("真实模式启动，保留已有数据，不重置演示库")
 
-    threading.Thread(target=_mock_ticker, daemon=True).start()
-
-    # 钉钉长连接：开了开关就另起线程去连钉钉网关，真实消息从这条连接进系统。
-    # 它跟 MODE 无关，真实模式、模拟模式都能同时开，方便一边演示一边接真消息。
-    if config.DINGTALK_STREAM_ENABLED:
-        get_stream_runner().start()
+    # 模拟推送滴答、钉钉长连接已在 create_app() 里按单次守卫拉起，这里不重复起线程。
 
     print(f"统一消息管理入口已启动：http://{config.HOST}:{config.PORT}")
     print(f"运行模式：{config.MODE}   演示账号：{config.DEMO_USER} / {config.DEMO_PASSWORD}")

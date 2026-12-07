@@ -2,32 +2,29 @@
 
 > 本文件只记录导航信息。唯一任务状态见 `feature_list.json`；唯一验收结论见验证命令与 evidence。
 
-## 当前交接（2026-12-07 23:27）
+## 当前交接（2026-12-07 23:53）
 
 - 当前分支：`main`（已把 `origin/main` 的 harness + demo 合入本地工作，合并提交 `691fe05`）。
 - 代码位置：根目录（`app.py` / `core/` / `adapters/` / `web/` / `tests/`）是活跃实现；
   `demo/统一消息管理_初赛提交/` 只作为初赛提交快照保留，不再单独演进。
-- **22:45 起运行在真实模式（`UMM_MODE=real`）**：钉钉长连接在线，飞书/钉钉/企微群机器人发送都是真实外呼。
+- **运行在真实模式（`UMM_MODE=real`）**：钉钉长连接在线（healthz `running=true`），飞书/钉钉/企微群机器人发送都是真实外呼。
   演示库已备份到 `data/backups/umm-before-reply-context-20261207.db`，`messages` 表自动加了 `reply_context` 列。
-- 本轮改动（2026-12-07 晚，第三批）：
-  1. 原路回复：钉钉解析存 `sessionWebhook` + 过期时间，回复优先回原会话，过期降级单聊再降级群机器人；
-     企微应用回调带 `FromUserName`，配 `WECOM_CORP_SECRET` 后按人回应用消息。
-     流水线会写明实际通道（原会话 / 机器人单聊 / 应用会话 / 群机器人 / 模拟通道）。
-  2. 真实发送取证：钉钉、企微、飞书各发一条真实回复，平台均受理（详见 `docs/验收记录-功能测试.md` 第八节）。
-  3. 修测试对 `.env` 模式的依赖：`verify_all.ps1` 显式钉 `UMM_MODE=mock`，待办用例也钉住模式。
-  4. 修「没点已处理直接回复」返回 409：`service.reply()` 自动补展示/处理两步，终态仍拒绝。
-- 实测基线：单测 130 条全绿；`verify_all.ps1` 全绿（端到端 75、安全 28、企微回调 3 步）。
-- 企微公网链路（22:59 恢复）：中继 + tunnelmole 隧道在跑，地址 `https://e5bvvn-ip-27-38-126-200.tunnelmole.net/webhook/wecom`，
-  加密回调自检经公网打通、事件解密入库。`wecom_online.ps1` 修了 npx.cmd 解析和旧域名回退两个坑。
-- **企微应用会话真实闭环已打通（23:17）**：后台回调 URL 已保存（echostr 校验通过）；应用 Secret 取回写入 `.env`，`gettoken` `errcode=0`；
-  首条应用消息接口报 `60020` 后把出口 IP `27.38.126.200` 加入「企业可信 IP」白名单；随后桌面客户端发的真实消息经回调解密入库
-  （`reply_context.from_user=YaoFeng`），`service.reply()` 走应用 API 回复返回 `channel=app`，回复气泡落回同一应用会话。证据见 `docs/验收记录-功能测试.md` 第十节。
-- 23:27 补修：已回复（replied）/已确认/死信/忽略的消息前端不再显示可回复入口，回复框、按钮、失败注入开关一并禁用并给提示；后端 `service.reply()` 对这些终态提前拦截，返回人话 409 提示，不再抛裸状态机文案。HTTP 实测复测：replied 消息再回复返回 409「该消息当前为『已发送』，不能再重复回复」。
-- 唯一推荐下一动作：无阻塞的代码动作可先做 NFR-05 并发压测、Docker 镜像实测；飞书接收需企业认证团队或 RPA 读客户端才能继续。
+- **企微当前有效回调地址**：`https://my5hop-ip-27-38-126-200.tunnelmole.net/webhook/wecom`
+  （旧域名 `e5bvvn-…` 已随隧道重启失效，后台 URL 已于 23:52 更新并保存成功，echostr 校验通过）。
+  中继 + tunnelmole 隧道在跑，公网 `/healthz` 可达；`wecom_online.ps1 -Status` 可复查。
+- **企微新域名下真实闭环复测通过（23:53）**：桌面客户端发「测试」→ 公网回调解密入库 `516d297b…`（sender `YaoFeng`，`reply_context` 按人落库）
+  → 网页 `POST /api/messages/<id>/reply` 走应用 API 回复，`channel=app`、`result=replied`，平台 msgid 落库；
+  轨迹 `received→stored→displayed→processed→replying→replied` 完整。证据见 `docs/验收记录-功能测试.md` 第十二节。
+- **生产启动链路补齐（本轮）**：模拟推送滴答、钉钉长连接从 `__main__` 移入 `create_app()` 并加单次守卫，
+  gunicorn 拉起时长连接自动启动；`Dockerfile` 改装 `requirements-prod.txt`，用 `gunicorn -k gthread -w 1 --threads 8 --timeout 120 app:create_app()`。
+- 历史改动（保留备查）：原路回复三级降级 + 企微按人回；未处理直接回复自动补两步、终态拒绝；终态消息前端禁用回复入口；
+  `verify_all.ps1` 显式钉 mock 模式。详见验收记录第八/十/十一节。
+- 实测基线：单测 130 条全绿；`verify_all.ps1` 全绿（端到端 75、安全 28、企微加密回调 3 步）；演示库未被验收脚本触碰。
+- 唯一推荐下一动作：做 NFR-05 并发压测、在干净 Linux 实际构建运行 Docker 镜像；飞书接收需企业认证团队或 RPA 读客户端才能继续。
 - 仍未完成：飞书接收（租户策略 21001，需企业认证）、钉钉群 @ 机器人（个人账号建不了群）、
   NFR-05 并发压测、Docker 镜像实测、文件消息发送。
 - 风险：飞书接收在认证前不可用；钉钉 `sessionWebhook` 约一小时失效，长期运行只能降级单聊；
-  家庭宽带出口 IP 可能变动，再遇 `60020` 需以报错里的新 `from ip` 回填可信 IP。
+  家庭宽带出口 IP 可能变动，再遇 `60020` 需以报错里的新 `from ip` 回填可信 IP；免费隧道域名随重启轮换，生产需固定子域名或公网服务器。
 - 禁止：把本轮代码改动表述为 G3/G4 门禁通过。
 - 前两批改动（保留备查）：
   1. 审查报告整改：mock 接口参数错误 500→400、模拟模式未签名回调默认 403、
