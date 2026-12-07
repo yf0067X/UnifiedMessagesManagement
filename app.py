@@ -355,7 +355,10 @@ def create_app() -> Flask:
         # 模拟模式下适配器不做真实验签，等于任何 POST 都能入库。端口一旦暴露
         # （Docker 默认绑 0.0.0.0）就成了公开灌库口子，所以默认拒收，
         # 确实要演示时用 UMM_ALLOW_UNSIGNED_WEBHOOK=1 显式打开。
-        if config.MODE == "mock" and not config.ALLOW_UNSIGNED_WEBHOOK:
+        # 企业微信是例外：配了 Token + EncodingAESKey 后它走的是官方真验签，
+        # 属于真实回调，不该被这个开关挡住（否则真实接收永远只能演练）。
+        wecom_can_verify = platform == "wecom" and bool(config.WECOM.get("token"))
+        if config.MODE == "mock" and not config.ALLOW_UNSIGNED_WEBHOOK and not wecom_can_verify:
             return jsonify({
                 "code": -1,
                 "msg": "模拟模式下未签名回调默认关闭；如确需演示请设置 UMM_ALLOW_UNSIGNED_WEBHOOK=1",

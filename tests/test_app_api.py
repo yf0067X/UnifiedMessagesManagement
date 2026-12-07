@@ -30,10 +30,14 @@ class ApiTestCase(unittest.TestCase):
             "MODE": config.MODE,
             "ALLOW_UNSIGNED_WEBHOOK": config.ALLOW_UNSIGNED_WEBHOOK,
             "PARSE_FAILED_LIMIT": config.PARSE_FAILED_LIMIT,
+            "WECOM": dict(config.WECOM),
         }
         config.DB_PATH = os.path.join(self._tmp.name, "api.db")
         config.MODE = "mock"
         config.ALLOW_UNSIGNED_WEBHOOK = False
+        # 单测不能受开发机 .env 影响：清掉真实企微回调凭证，否则配了 Token 的机器上
+        # mock 分支也会被要求真签名，测试就得跟着造密文。
+        config.WECOM = {**config.WECOM, "token": "", "encoding_aes_key": "", "corp_id": ""}
         self.app = app_module.create_app()
         self.client = self.app.test_client()
         self.client.post("/api/login", json={

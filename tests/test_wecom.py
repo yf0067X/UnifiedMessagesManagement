@@ -79,9 +79,19 @@ class WeComVerifyTest(unittest.TestCase):
         config.MODE = self._orig["MODE"]
         config.WECOM = self._orig["WECOM"]
 
-    def test_mock_mode_always_true(self):
+    def test_mock_mode_without_token_passes(self):
+        """没配 Token 就无从验签，mock 模式放行，本地灌数据才方便。"""
         config.MODE = "mock"
+        config.WECOM = dict(config.WECOM, token="")
         self.assertTrue(self.adapter.verify({}, {}))
+
+    def test_mock_mode_with_token_requires_real_signature(self):
+        """配了 Token 之后，哪怕跑 mock 模式也要按官方规则验签，公网口子不能裸奔。"""
+        config.MODE = "mock"
+        config.WECOM = dict(config.WECOM, token="tok")
+        self.assertFalse(self.adapter.verify({}, {}))
+        self.assertFalse(self.adapter.verify(self._signed(token="wrong"), {}))
+        self.assertTrue(self.adapter.verify(self._signed(), {}))
 
     def test_real_mode_without_token_rejects(self):
         config.MODE = "real"
@@ -149,9 +159,11 @@ class WeComEndToEndTest(unittest.TestCase):
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self._orig = {"DB_PATH": config.DB_PATH, "MODE": config.MODE}
+        self._orig = {"DB_PATH": config.DB_PATH, "MODE": config.MODE, "WECOM": dict(config.WECOM)}
         config.DB_PATH = os.path.join(self._tmp.name, "wecom.db")
         config.MODE = "mock"
+        # 开发机上 .env 可能已经填了真实的 Token / AESKey，这里清掉，保证走的是 mock 分支
+        config.WECOM = {**config.WECOM, "token": "", "encoding_aes_key": "", "corp_id": ""}
         self.app = app_module.create_app()
         self.client = self.app.test_client()
         self.client.post("/api/login", json={

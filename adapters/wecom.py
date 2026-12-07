@@ -170,13 +170,12 @@ class WeComAdapter(PlatformAdapter):
 
     # ------------------------------------------------------------ 验签
     def verify(self, payload: dict, headers: dict) -> bool:
-        if config.MODE == "mock":
-            return True
-
         token = config.WECOM.get("token", "")
-        # 真实模式没配 Token 就等于回调口全开，一律拒绝（和飞书/钉钉一个口径）
+        # 没配 Token 就无从验签：mock 模式下放行（本地演示要能灌数据），real 模式一律拒绝。
+        # 配了 Token 就必须真算签名——哪怕跑的是 mock 模式，企微回调也该照官方规则校验，
+        # 否则公网口子一开，任何人都能伪造消息入库。
         if not token:
-            return False
+            return config.MODE == "mock"
 
         signature = (
             _header(headers, "x-wecom-signature")
