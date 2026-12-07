@@ -308,7 +308,10 @@ def seed_demo(count: int = 5) -> list[dict]:
     for i in range(count):
         platform = platforms[i % len(platforms)]
         payload = mock_feed.make_todo_event(platform) if i % 3 == 2 else mock_feed.make_event(platform)
-        result = receive(platform, payload, {}, preparsed=True)
+        # 这里的 payload 是进程内造的演示数据，没有平台签名；一旦 .env 里配了真实的
+        # 企业微信 Token，verify() 会按官方规则真算签名并拒绝，所以必须标 trusted。
+        # 企业微信 Token，verify() 会按官方规则真算签名并拒绝，所以必须标 trusted。
+        result = receive(platform, payload, {}, preparsed=True, trusted=True)
         if result["result"] == "accepted":
             created.append(result["message_id"])
     return created
