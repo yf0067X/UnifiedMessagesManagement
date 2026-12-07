@@ -20,6 +20,7 @@ const state = {
   selectedId: null,
   detail: null,
   filter: '',
+  statusFilter: '',
   logCount: 0,
   overview: null,
   todos: [],
@@ -97,8 +98,11 @@ async function loadOverview() {
 }
 
 async function loadMessages() {
-  const url = state.filter ? `/api/messages?platform=${state.filter}` : '/api/messages';
-  const data = await api(url);
+  const params = new URLSearchParams();
+  if (state.filter) params.set('platform', state.filter);
+  if (state.statusFilter) params.set('status', state.statusFilter);
+  const query = params.toString();
+  const data = await api(query ? `/api/messages?${query}` : '/api/messages');
   state.messages = data.items;
   renderList();
 }
@@ -125,7 +129,10 @@ function renderList() {
   const box = $('message-list');
 
   if (!state.messages.length) {
-    box.innerHTML = '<div class="empty">还没有消息，点右上角「模拟新消息」</div>';
+    const filtered = state.filter || state.statusFilter;
+    box.innerHTML = filtered
+      ? '<div class="empty">当前筛选下没有消息，换个条件试试</div>'
+      : '<div class="empty">还没有消息，点右上角「模拟新消息」</div>';
     return;
   }
 
@@ -345,10 +352,16 @@ async function doReply() {
   try {
     const res = await api(`/api/messages/${state.selectedId}/reply`, {
       method: 'POST',
-      body: JSON.stringify({ text, simulate_failure: $('simulate-failure').checked }),
+      body: JSON.stringify({
+        text,
+        simulate_failure: $('simulate-failure').checked,
+        simulate_dead: $('simulate-dead').checked,
+      }),
     });
 
     $('reply-input').value = '';
+    $('simulate-failure').checked = false;
+    $('simulate-dead').checked = false;
     await refreshDetail();
     await loadMessages();
     await loadOverview();
@@ -553,6 +566,11 @@ $('filters').addEventListener('click', (e) => {
   btn.classList.add('active');
   state.filter = btn.dataset.platform;
   loadMessages();
+});
+
+$('status-filter').addEventListener('change', (e) => {
+  state.statusFilter = e.target.value;
+  loadMessages().catch((err) => alert(err.message));
 });
 
 $('btn-push').addEventListener('click', async () => {

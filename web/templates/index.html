@@ -52,6 +52,12 @@
           <button class="chip active" data-platform="">全部</button>
           <button class="chip" data-platform="feishu">飞书</button>
           <button class="chip" data-platform="dingtalk">钉钉</button>
+          <select id="status-filter" class="status-select" title="按状态筛选">
+            <option value="">全部状态</option>
+            {% for value, label in status_options %}
+            <option value="{{ value }}">{{ label }}</option>
+            {% endfor %}
+          </select>
         </div>
       </div>
       <div class="message-list" id="message-list">
@@ -72,6 +78,7 @@
           <textarea id="reply-input" rows="2" placeholder="在这里写回复，内容会发到对应平台"></textarea>
           <div class="reply-actions">
             <label class="switch"><input type="checkbox" id="simulate-failure"><span>注入一次发送失败</span></label>
+            <label class="switch"><input type="checkbox" id="simulate-dead"><span>打满重试（进死信）</span></label>
             <button class="btn-primary" id="btn-reply">发送回复</button>
           </div>
         </div>

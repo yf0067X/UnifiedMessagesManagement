@@ -122,7 +122,10 @@ def create_app() -> Flask:
                     "todos": service.list_todos(limit=50)}
 
         boot_json = json.dumps(boot, ensure_ascii=False).replace("</", "<\\/") if boot else "null"
-        return render_template("index.html", mode=config.MODE, boot_json=boot_json)
+        # 状态筛选项直接由状态机标签生成，避免前端自己维护一份会漂移的中文名
+        status_options = [(key, label) for key, label in config.STATUS_LABEL.items()]
+        return render_template("index.html", mode=config.MODE, boot_json=boot_json,
+                               status_options=status_options)
 
     # ------------------------------------------------------------ 数据接口
     @app.get("/api/overview")
@@ -207,7 +210,12 @@ def create_app() -> Flask:
         if not text:
             return jsonify({"ok": False, "error": "回复内容不能为空"}), 400
         try:
-            result = service.reply(message_id, text, simulate_failure=bool(data.get("simulate_failure")))
+            result = service.reply(
+                message_id,
+                text,
+                simulate_failure=bool(data.get("simulate_failure")),
+                simulate_dead=bool(data.get("simulate_dead")),
+            )
             return jsonify({"ok": result["result"] == "replied", **result})
         except Exception as e:
             return _fail(e, "发送回复")

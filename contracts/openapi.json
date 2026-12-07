@@ -187,7 +187,8 @@
                 "required": ["text"],
                 "properties": {
                   "text": {"type": "string", "minLength": 1},
-                  "simulate_failure": {"type": "boolean", "default": false, "description": "演示用：强制走失败重试路径"}
+                  "simulate_failure": {"type": "boolean", "default": false, "description": "演示用：前两次发送故意失败、第三次成功，用来展示重试链路"},
+                  "simulate_dead": {"type": "boolean", "default": false, "description": "演示用：每一次发送都失败，把重试打满，消息最终进死信（dead）"}
                 }
               }
             }
@@ -380,10 +381,20 @@
         },
         "responses": {
           "200": {
-            "description": "创建数量",
+            "description": "创建成功，返回新消息 ID 列表",
             "content": {
               "application/json": {
-                "schema": {"type": "object", "properties": {"created": {"type": "integer"}}}
+                "schema": {
+                  "type": "object",
+                  "required": ["created"],
+                  "properties": {
+                    "created": {
+                      "type": "array",
+                      "items": {"type": "string"},
+                      "description": "实际入库的消息 ID；与既有事件重复时不会出现在这里"
+                    }
+                  }
+                }
               }
             }
           },

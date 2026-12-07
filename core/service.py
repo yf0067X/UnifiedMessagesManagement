@@ -190,10 +190,15 @@ def process(message_id: str) -> dict:
 
 # ------------------------------------------------------------------ 回复发送
 
-def reply(message_id: str, text: str, simulate_failure: bool = False) -> dict:
+def reply(message_id: str, text: str, simulate_failure: bool = False, simulate_dead: bool = False) -> dict:
     """在统一入口回复一条消息，这整个动作就是闭环里最容易断的一环。
 
     步骤：状态进 replying → 调平台 API → 成功进 replied，失败进 send_failed 并重试。
+
+    两个演示开关：
+    - simulate_failure：前两次故意失败，第三次成功，用来看重试链路；
+    - simulate_dead：每次调用都失败，把 5 次重试打满，用来看死信路径
+      （replying → send_failed → dead，少一步就会抛 IllegalTransition）。
     """
     message = store.get_message(message_id)
     if not message:
@@ -203,7 +208,7 @@ def reply(message_id: str, text: str, simulate_failure: bool = False) -> dict:
     store.transition(message_id, "replying", f"提交回复：{text[:20]}…" if len(text) > 20 else f"提交回复：{text}")
     _emit("send", "start", message_id, f"发往{config.PLATFORM_LABEL[message['platform']]}")
 
-    result = _send_with_retry(adapter, message, text, simulate_failure)
+    result = _send_with_retry(adapter, message, text, simulate_failure, simulate_dead)
 
     if result["ok"]:
         # 群机器人 Webhook 只回 errcode，不返回消息 ID；空着就别写「ID：」留个空尾巴
@@ -231,10 +236,22 @@ def reply(message_id: str, text: str, simulate_failure: bool = False) -> dict:
     return {"result": "dead", "message": updated, "error": result["error"]}
 
 
-def _send_with_retry(adapter, message: dict, text: str, simulate_failure: bool) -> dict:
-    """指数退避重试。对应 NFR-01：最多 5 次，间隔 0.5s 起逐次翻倍。"""
+def _send_with_retry(adapter, message: dict, text: str, simulate_failure: bool, simulate_dead: bool = False) -> dict:
+    """指数退避重试。对应 NFR-01：最多 5 次，间隔 0.5s 起逐次翻倍。
+
+    simulate_dead 优先级最高：不调平台，每次直接失败，用来演示重试打满后的死信。
+    """
     last_error = ""
     for attempt in range(1, config.RETRY_MAX_TIMES + 1):
+        if simulate_dead:
+            last_error = "模拟平台持续不可用（503）"
+            if attempt < config.RETRY_MAX_TIMES:
+                delay = config.RETRY_BASE_DELAY * (2 ** (attempt - 1))
+                store.log_note(message["id"], "send_retry", f"第 {attempt} 次失败：{last_error}，{delay:.1f}s 后重试")
+                _emit("send", "retry", message["id"], f"第 {attempt} 次失败：{last_error}，{delay:.1f}s 后重试")
+                time.sleep(delay)
+            continue
+
         if simulate_failure and attempt < 3:
             # 注入故障用：前两次故意失败，第三次成功，演示重试链路
             last_error = "模拟限流 429"

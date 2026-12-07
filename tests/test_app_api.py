@@ -147,5 +147,29 @@ class ParseFailedLimitTest(ApiTestCase):
         self.assertEqual(1, len(store.list_messages(status="parse_failed")))
 
 
+class MessageFilterTest(ApiTestCase):
+    """列表筛选：状态单选、平台+状态组合，以及写错状态名不能 500。"""
+
+    def test_status_filter_only_returns_that_status(self):
+        service.seed_demo(5)
+        first = store.list_messages(limit=1)[0]
+        store.transition(first["id"], "displayed", "测试用")
+
+        body = self.client.get("/api/messages?status=displayed").get_json()
+        self.assertGreaterEqual(body["count"], 1)
+        self.assertTrue(all(item["status"] == "displayed" for item in body["items"]))
+
+    def test_platform_and_status_filter_combine(self):
+        service.seed_demo(5)
+        body = self.client.get("/api/messages?platform=feishu&status=stored").get_json()
+        self.assertTrue(all(item["platform"] == "feishu" and item["status"] == "stored"
+                            for item in body["items"]))
+
+    def test_unknown_status_returns_empty_not_error(self):
+        resp = self.client.get("/api/messages?status=not-a-status")
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual(0, resp.get_json()["count"])
+
+
 if __name__ == "__main__":
     unittest.main()
