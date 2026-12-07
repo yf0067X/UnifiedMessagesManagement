@@ -142,11 +142,16 @@ def receive(platform: str, payload: dict, headers: dict | None = None,
 
 
 def receive_mock(platform: str | None = None) -> dict:
-    """演示用：造一条模拟事件走完整接收流程。不指定平台就三个平台随机来一条。"""
+    """演示用：造一条模拟事件走完整接收流程。不指定平台就三个平台随机来一条。
+
+    这条事件是本进程自己造的，不是平台 POST 进来的，所以走 trusted：一旦某个平台
+    （比如企业微信）配了真实 Token，回调口就必须真验签，而模拟事件本来就没有签名，
+    不标 trusted 的话「点一下模拟新消息」会直接失败。
+    """
     platform = platform or random.choice(list(ADAPTERS))
     _require_adapter(platform)
     payload = mock_feed.make_event(platform)
-    return receive(platform, payload, {}, preparsed=True)
+    return receive(platform, payload, {}, preparsed=True, trusted=True)
 
 
 def duplicate_demo(platform: str) -> dict:
@@ -157,7 +162,7 @@ def duplicate_demo(platform: str) -> dict:
         return {"result": "empty", "reason": "该平台还没有消息"}
 
     dup = mock_feed.make_duplicate(platform, messages[0])
-    return receive(platform, dup, {}, preparsed=True)
+    return receive(platform, dup, {}, preparsed=True, trusted=True)
 
 
 # ------------------------------------------------------------------ 展示与处理

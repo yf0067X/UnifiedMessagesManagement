@@ -6,8 +6,10 @@ cookie 会话走完「登录 → 收消息 → 推状态 → 回复 → 确认 �
 
 用法（先起服务，再跑它）：
 
-    # 建议用一个独立的临时库，随便怎么造数据都不影响演示库
+    # 建议用一个独立的临时库，随便怎么造数据都不影响演示库；
+    # 把企微回调凭证清空，让「未签名回调」这条走确定性的分支
     UMM_PORT=8020 UMM_DB_PATH=/tmp/accept.db UMM_MODE=mock \
+        WECOM_TOKEN= WECOM_ENCODING_AES_KEY= \
         python app.py &
 
     python scripts/acceptance_check.py --base http://127.0.0.1:8020
@@ -321,7 +323,10 @@ def test_webhook(c):
     check("模拟模式下未签名回调被拒（403）", status == 403, f"status={status}, body={body}")
 
     status, body = c.api("POST", "/webhook/wecom", {"msgid": "m1"})
-    check("企业微信回调同样受未签名保护（403）", status == 403, f"status={status}")
+    # 没配 Token 时被未签名闸门拦成 403；配了 Token 时改成按官方规则验签，
+    # 空签名同样进不来，只是错误码变成 400。两种都算「拒收」，这里都接受。
+    check("企业微信未签名回调被拒（403 或验签 400）",
+          status in (403, 400), f"status={status}")
 
     # 企业微信保存回调地址时会先 GET 一次带 echostr 的校验，
     # 这里只验路由存在且缺参数时是 400（不是 500），真正的解密在单测里用真密文覆盖。
