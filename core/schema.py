@@ -27,10 +27,16 @@ def make_message(
     msg_type: str,
     content: dict,
     reply_to: str | None = None,
+    reply_context: dict | None = None,
 ) -> dict:
     """构造一条标准消息。
 
     event_id 是平台事件的唯一标识，用作幂等键：同一个事件重复投递只会入一条记录。
+
+    reply_context 是「回复时怎么原路回去」的凭证，由适配器从回调里顺手带出来：
+    钉钉机器人消息带 sessionWebhook（约一小时有效的原会话发送地址），
+    企业微信应用回调带 FromUserName（回复时按人发应用消息）。
+    没有就存空对象，回复时退化成平台默认通道。
     """
     return {
         "id": new_id(),
@@ -41,6 +47,7 @@ def make_message(
         "msg_type": msg_type,
         "content": content,
         "reply_to": reply_to,
+        "reply_context": reply_context or {},
         "status": "received",
         "created_at": now_iso(),
         "updated_at": now_iso(),

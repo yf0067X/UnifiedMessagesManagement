@@ -23,12 +23,17 @@ class TodoStoreTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self._orig_db = config.DB_PATH
         self._orig_limit = config.PARSE_FAILED_LIMIT
+        # 这组用例造的是进程内事件，没有平台签名，得靠 mock 模式放行。
+        # 显式钉住模式，别让本机 .env 里改成 real 之后整片用例跟着红。
+        self._orig_mode = config.MODE
+        config.MODE = "mock"
         config.DB_PATH = os.path.join(self._tmp.name, "todo.db")
         store.init_db()
 
     def tearDown(self):
         config.DB_PATH = self._orig_db
         config.PARSE_FAILED_LIMIT = self._orig_limit
+        config.MODE = self._orig_mode
         self._tmp.cleanup()
 
     def test_todo_message_creates_todo_item(self):

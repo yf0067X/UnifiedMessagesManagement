@@ -32,7 +32,7 @@ Flask 应用层（app.py）
 |---|---|
 | `verify(payload, headers)` | 判断这次回调是不是平台真发来的 |
 | `parse(payload)` | 平台消息体转内部标准格式 |
-| `send(conversation_id, msg_type, content)` | 把回复发到平台，返回成功或错误 |
+| `send(conversation_id, msg_type, content, context)` | 把回复发到平台，返回成功或错误；`context` 是原路返回的凭证 |
 
 核心服务只认这三个方法。新增企业微信时写一个子类、在 `service.py` 的 `ADAPTERS` 注册表里挂一行，其余不动。这条是可验证的：`grep -r "feishu" core/` 只有一处平台名出现在注册表里。
 
@@ -50,6 +50,7 @@ Flask 应用层（app.py）
 | `msg_type` | `text` / `file` / `todo` |
 | `content` | 文本用 `{text}`，文件用 `{file_name, file_key}` |
 | `reply_to` | 回复的目标消息 ID，普通消息为空 |
+| `reply_context` | 回复时原路返回的凭证：钉钉 `session_webhook` + `expires_at`，企微 `from_user`；空对象表示没有 |
 | `status` | 当前状态，见状态机 |
 | `version` | 乐观锁版本号 |
 | `created_at` / `updated_at` | 时间戳 |

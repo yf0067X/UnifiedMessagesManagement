@@ -91,7 +91,10 @@ class FeishuAdapter(PlatformAdapter):
         )
 
     # ------------------------------------------------------------ 发送
-    def send(self, conversation_id: str, msg_type: str, content: dict) -> dict:
+    def send(self, conversation_id: str, msg_type: str, content: dict,
+             context: dict | None = None) -> dict:
+        # 飞书的回调里没有「原路返回」的凭证：群机器人 Webhook 本身就是固定群地址，
+        # 应用身份那条按 chat_id 发，所以 context 在这里用不上，留着是为了接口一致。
         webhook = config.FEISHU.get("webhook_url", "")
         if webhook:
             # 配了群机器人 Webhook 就从这条通道发。它不需要拿 token，也不受自建应用
@@ -100,7 +103,8 @@ class FeishuAdapter(PlatformAdapter):
 
         if config.MODE == "mock":
             time.sleep(0.25)  # 模拟网络耗时，让前端的状态流转看得见
-            return {"ok": True, "platform_msg_id": f"om_mock_{int(time.time() * 1000)}", "error": ""}
+            return {"ok": True, "platform_msg_id": f"om_mock_{int(time.time() * 1000)}",
+                    "error": "", "channel": "mock"}
 
         token = self._get_token()
         if not token:
@@ -134,6 +138,7 @@ class FeishuAdapter(PlatformAdapter):
                 "ok": True,
                 "platform_msg_id": result.get("data", {}).get("message_id", ""),
                 "error": "",
+                "channel": "app",
             }
         return {"ok": False, "platform_msg_id": "", "error": result.get("msg", "飞书返回未知错误")}
 
@@ -153,7 +158,7 @@ class FeishuAdapter(PlatformAdapter):
         # 新版返回 {"code":0,"msg":"success"}，老版返回 {"StatusCode":0,"StatusMessage":"success"}
         code = result.get("code", result.get("StatusCode"))
         if code == 0:
-            return {"ok": True, "platform_msg_id": "", "error": ""}
+            return {"ok": True, "platform_msg_id": "", "error": "", "channel": "webhook"}
         return {
             "ok": False,
             "platform_msg_id": "",

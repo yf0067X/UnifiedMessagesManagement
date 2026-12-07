@@ -38,6 +38,10 @@ Write-Output "`n===== 2/4 起临时实例（端口 $Port，临时库） ====="
 $env:UMM_HOST = "127.0.0.1"
 $env:UMM_PORT = "$Port"
 $env:UMM_DB_PATH = $dbTmp
+# 这套验收跑的是模拟模式的口径（未签名回调闸门、未接入平台返回码都按 mock 断言）。
+# 显式钉住，别让 .env 里改成 real 之后整轮验收跟着红——真实模式要验的是平台连通性，
+# 不在这套离线脚本的能力范围内。
+$env:UMM_MODE = "mock"
 $env:UMM_OPEN_BROWSER = "0"
 $proc = Start-Process -FilePath $py -ArgumentList "app.py" -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $env:TEMP "verify.out") -RedirectStandardError (Join-Path $env:TEMP "verify.err")
@@ -75,7 +79,7 @@ try {
 finally {
     if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
     Remove-Item $dbTmp -ErrorAction SilentlyContinue
-    Remove-Item Env:\UMM_DB_PATH, Env:\UMM_PORT, Env:\UMM_HOST, Env:\UMM_OPEN_BROWSER -ErrorAction SilentlyContinue
+    Remove-Item Env:\UMM_DB_PATH, Env:\UMM_PORT, Env:\UMM_HOST, Env:\UMM_OPEN_BROWSER, Env:\UMM_MODE -ErrorAction SilentlyContinue
 }
 
 Write-Output "`n" + ("=" * 50)

@@ -261,6 +261,12 @@ class WeComAdapter(PlatformAdapter):
             content = {"file_name": f"{msg_type} 消息（暂不支持预览）"}
             msg_type = "file"
 
+        # 原路返回用的凭证：应用回调里 FromUserName 就是发消息的人的 userid，
+        # 配上应用 Secret 就能按人回应用消息，消息落回他和应用的会话，而不是群里。
+        reply_context = {}
+        if payload.get("from_user") or encrypted:
+            reply_context = {"from_user": sender_id, "chat_id": conversation_id}
+
         return make_message(
             platform=self.name,
             event_id=event_id,
@@ -268,10 +274,23 @@ class WeComAdapter(PlatformAdapter):
             sender={"id": sender_id, "name": sender_name},
             msg_type=msg_type,
             content=content,
+            reply_context=reply_context,
         )
 
     # ------------------------------------------------------------ 发送
-    def send(self, conversation_id: str, msg_type: str, content: dict) -> dict:
+    def send(self, conversation_id: str, msg_type: str, content: dict,
+             context: dict | None = None) -> dict:
+        # 通道零：原路返回。消息是从应用回调进来的（带 FromUserName），
+        # 且配了应用 Secret 和 AgentId，就按人回一条应用消息，落回原会话。
+        # 这是「群里问、群里答」之外唯一能对准发信人的通道；群机器人只会
+        # 把回复灌进它挂的那个群，谁问的都混在一起。
+        from_user = (context or {}).get("from_user", "")
+        if (from_user and msg_type == "text"
+                and config.WECOM.get("corp_secret") and config.WECOM.get("agent_id")):
+            result = self._send_app_text(from_user, content.get("text", ""))
+            if result.get("ok"):
+                return result
+
         webhook = config.WECOM.get("webhook_url", "")
         if webhook:
             # 群机器人 Webhook 不需要 corp_id / secret，mock 模式下也照发，
@@ -280,7 +299,8 @@ class WeComAdapter(PlatformAdapter):
 
         if config.MODE == "mock":
             time.sleep(0.2)
-            return {"ok": True, "platform_msg_id": f"wm_mock_{int(time.time() * 1000)}", "error": ""}
+            return {"ok": True, "platform_msg_id": f"wm_mock_{int(time.time() * 1000)}",
+                    "error": "", "channel": "mock"}
 
         if msg_type != "text":
             return {
@@ -289,24 +309,29 @@ class WeComAdapter(PlatformAdapter):
                 "error": "企业微信应用消息发文件要先上传临时素材拿 media_id，当前只支持文本",
             }
 
+        # conversation_id 在真实模式下按 userid 用（企业微信应用消息是发给人的，不是发给会话的）
+        touser = config.WECOM.get("default_user_id") or conversation_id
+        return self._send_app_text(touser, content.get("text", ""))
+
+    def _send_app_text(self, user_id: str, text: str) -> dict:
+        """以自建应用身份给某个人发一条文本，落在他和应用的消息会话里。"""
         token = self._get_token()
         if not token:
             return {"ok": False, "platform_msg_id": "", "error": "获取企业微信 access_token 失败"}
 
-        # conversation_id 在真实模式下按 userid 用（企业微信应用消息是发给人的，不是发给会话的）
-        touser = config.WECOM.get("default_user_id") or conversation_id
         body = {
-            "touser": touser,
+            "touser": user_id,
             "msgtype": "text",
             "agentid": config.WECOM.get("agent_id", ""),
-            "text": {"content": content.get("text", "")},
+            "text": {"content": text},
         }
         result = self._post_json(
             f"{config.WECOM['base_url']}/message/send?access_token={urllib.parse.quote(token)}",
             body,
         )
         if result.get("errcode") == 0:
-            return {"ok": True, "platform_msg_id": str(result.get("msgid", "")), "error": ""}
+            return {"ok": True, "platform_msg_id": str(result.get("msgid", "")),
+                    "error": "", "channel": "app"}
         return {"ok": False, "platform_msg_id": "", "error": result.get("errmsg", "企业微信返回未知错误")}
 
     def _send_by_webhook(self, url: str, msg_type: str, content: dict) -> dict:
@@ -320,7 +345,7 @@ class WeComAdapter(PlatformAdapter):
         payload = {"msgtype": "text", "text": {"content": content.get("text", "")}}
         result = self._post_json(url, payload)
         if result.get("errcode") == 0:
-            return {"ok": True, "platform_msg_id": "", "error": ""}
+            return {"ok": True, "platform_msg_id": "", "error": "", "channel": "webhook"}
         return {"ok": False, "platform_msg_id": "", "error": result.get("errmsg") or f"Webhook 返回 {result}"}
 
     def _get_token(self) -> str:

@@ -100,6 +100,20 @@ class DingTalkAdapter(PlatformAdapter):
         text = payload.get("text", {}).get("content", "")
         msg_type = "text" if text else "file"
 
+        # 原路返回用的凭证：机器人消息里带一个 sessionWebhook，往它 POST 就能
+        # 回到这条消息所在的会话（群或单聊），有效期大约一小时。
+        # 不存下来的话，回复只能按人发单聊，群里问的问题答到私聊里去了。
+        reply_context = {}
+        if payload.get("sessionWebhook"):
+            try:
+                expires_at = int(int(payload.get("sessionWebhookExpiredTime") or 0) / 1000)
+            except (TypeError, ValueError):
+                expires_at = 0
+            reply_context = {
+                "session_webhook": payload["sessionWebhook"],
+                "expires_at": expires_at,
+            }
+
         return make_message(
             platform=self.name,
             event_id=payload.get("msgId", ""),
@@ -109,9 +123,19 @@ class DingTalkAdapter(PlatformAdapter):
             content={"text": text} if msg_type == "text" else {
                 "file_name": payload.get("fileName", "未命名文件"),
             },
+            reply_context=reply_context,
         )
 
-    def send(self, conversation_id: str, msg_type: str, content: dict) -> dict:
+    def send(self, conversation_id: str, msg_type: str, content: dict,
+             context: dict | None = None) -> dict:
+        # 通道零：原会话回复。收到消息时钉钉给了一个 sessionWebhook，往它 POST
+        # 就回到消息所在的群/单聊，这是真正意义上的「回复」——群里问的群里答。
+        # 它大约一小时失效，过期或没带凭证时才降级到下面几条通道。
+        if msg_type == "text":
+            session_result = self._send_to_session(context or {}, content.get("text", ""))
+            if session_result and session_result.get("ok"):
+                return session_result
+
         # 通道一：机器人单聊。配了收件人 userId 就先走这条——它才是真正意义上的
         # 「原路返回」：消息回到那个人和机器人的会话里，而不是灌进某个群。
         single_error = ""
@@ -136,7 +160,8 @@ class DingTalkAdapter(PlatformAdapter):
 
         if config.MODE == "mock":
             time.sleep(0.2)
-            return {"ok": True, "platform_msg_id": f"dt_mock_{int(time.time() * 1000)}", "error": ""}
+            return {"ok": True, "platform_msg_id": f"dt_mock_{int(time.time() * 1000)}",
+                    "error": "", "channel": "mock"}
 
         token = self._get_token()
         if not token:
@@ -162,8 +187,40 @@ class DingTalkAdapter(PlatformAdapter):
                     body,
                 )
         if result.get("errcode") == 0:
-            return {"ok": True, "platform_msg_id": str(result.get("task_id", "")), "error": ""}
+            return {"ok": True, "platform_msg_id": str(result.get("task_id", "")),
+                    "error": "", "channel": "work_notice"}
         return {"ok": False, "platform_msg_id": "", "error": result.get("errmsg", "钉钉返回未知错误")}
+
+    def _send_to_session(self, context: dict, text: str) -> dict | None:
+        """往 sessionWebhook 发一条文本，回到消息原会话。
+
+        返回 None 表示这条消息没带凭证或凭证已过期，调用方应当降级；
+        返回 dict 表示真的发出了请求，成败看 ok。
+        """
+        url = (context or {}).get("session_webhook", "")
+        if not url:
+            return None
+
+        expires_at = int((context or {}).get("expires_at") or 0)
+        # 提前 60 秒判过期：与其拿一个快失效的地址去撞失败、再走一轮退避重试，
+        # 不如直接降级到单聊，用户看到的结果是一样的
+        if expires_at and time.time() > expires_at - 60:
+            return None
+
+        result = self._post_json(url, {"msgtype": "text", "text": {"content": text}})
+        if result.get("errcode") == 0:
+            return {
+                "ok": True,
+                "platform_msg_id": str(result.get("processQueryKey", "")),
+                "error": "",
+                "channel": "session",
+            }
+        return {
+            "ok": False,
+            "platform_msg_id": "",
+            "error": result.get("errmsg") or f"原会话 Webhook 返回 {result}",
+            "channel": "session",
+        }
 
     def _send_by_robot_single(self, user_id: str, text: str) -> dict:
         """机器人单聊：把消息发到某个人与机器人的会话里。
@@ -200,7 +257,7 @@ class DingTalkAdapter(PlatformAdapter):
 
         key = result.get("processQueryKey", "")
         if key:
-            return {"ok": True, "platform_msg_id": key, "error": ""}
+            return {"ok": True, "platform_msg_id": key, "error": "", "channel": "single"}
         if result.get("invalidStaffIdList"):
             return {"ok": False, "platform_msg_id": "", "error": "收件人 userId 无效，检查 DINGTALK_DEFAULT_USER_ID"}
         return {
@@ -222,7 +279,7 @@ class DingTalkAdapter(PlatformAdapter):
         result = self._post_json(self._sign_url(url), payload)
 
         if result.get("errcode") == 0:
-            return {"ok": True, "platform_msg_id": "", "error": ""}
+            return {"ok": True, "platform_msg_id": "", "error": "", "channel": "webhook"}
         return {
             "ok": False,
             "platform_msg_id": "",

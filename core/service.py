@@ -220,13 +220,27 @@ def reply(message_id: str, text: str, simulate_failure: bool = False, simulate_d
     result = _send_with_retry(adapter, message, text, simulate_failure, simulate_dead)
 
     if result["ok"]:
+        # 通道名写进流水线：演示时能直接看出这条回复是回到原会话了，
+        # 还是降级走了群机器人——两者的业务含义不一样。
+        channel = result.get("channel", "")
+        label = {
+            "session": "原会话",
+            "single": "机器人单聊",
+            "app": "应用会话",
+            "webhook": "群机器人",
+            "mock": "模拟通道",
+        }.get(channel, "")
+
         # 群机器人 Webhook 只回 errcode，不返回消息 ID；空着就别写「ID：」留个空尾巴
         if result.get("platform_msg_id"):
             note = f"平台消息 ID：{result['platform_msg_id']}"
         else:
-            note = "发送成功（群机器人通道不返回消息 ID）"
+            note = "发送成功（该通道不返回消息 ID）"
+        if label:
+            note += f"，通道：{label}"
+
         updated = store.transition(message_id, "replied", note)
-        _emit("send", "ok", message_id, "平台已受理")
+        _emit("send", "ok", message_id, f"平台已受理（{label or '默认通道'}）")
         bus.publish({
             "type": "sent",
             "message_id": message_id,
@@ -234,7 +248,8 @@ def reply(message_id: str, text: str, simulate_failure: bool = False, simulate_d
             "text": text,
             "at": now_iso(),
         })
-        return {"result": "replied", "message": updated, "platform_msg_id": result["platform_msg_id"]}
+        return {"result": "replied", "message": updated,
+                "platform_msg_id": result["platform_msg_id"], "channel": channel}
 
     # 重试耗尽，转死信等人工补发。
     # 这里不能从 replying 直接跳到 dead —— 状态机只允许 replying→send_failed→dead，
@@ -273,6 +288,7 @@ def _send_with_retry(adapter, message: dict, text: str, simulate_failure: bool, 
             conversation_id=message["conversation"]["id"],
             msg_type="text",
             content={"text": text},
+            context=message.get("reply_context") or {},
         )
         if result["ok"]:
             return result

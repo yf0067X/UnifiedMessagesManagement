@@ -7,7 +7,8 @@
   "additionalProperties": false,
   "required": [
     "id", "platform", "event_id", "conversation", "sender",
-    "msg_type", "content", "reply_to", "status", "version", "created_at", "updated_at"
+    "msg_type", "content", "reply_to", "reply_context",
+    "status", "version", "created_at", "updated_at"
   ],
   "properties": {
     "id": {
@@ -58,6 +59,16 @@
     "reply_to": {
       "type": ["string", "null"],
       "description": "回复的目标消息 ID；普通入站消息为 null。"
+    },
+    "reply_context": {
+      "type": "object",
+      "description": "回复时原路返回用的凭证，由适配器从平台回调里带出。钉钉存 session_webhook / expires_at（约一小时有效）；企业微信存 from_user（发信人 userid）。空对象表示没有可用凭证，回复走平台默认通道。",
+      "properties": {
+        "session_webhook": {"type": "string", "description": "钉钉原会话发送地址"},
+        "expires_at": {"type": "integer", "description": "sessionWebhook 过期时间（epoch 秒），0 表示未知"},
+        "from_user": {"type": "string", "description": "企业微信应用回调的发送人 userid"},
+        "chat_id": {"type": "string", "description": "企业微信会话 ID"}
+      }
     },
     "status": {
       "enum": [

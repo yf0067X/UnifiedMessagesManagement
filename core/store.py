@@ -47,6 +47,7 @@ def init_db() -> None:
                 msg_type        TEXT NOT NULL,
                 content         TEXT NOT NULL,          -- JSON
                 reply_to        TEXT,
+                reply_context   TEXT,                   -- JSON：回复时原路返回用的凭证
                 status          TEXT NOT NULL,
                 version         INTEGER NOT NULL DEFAULT 1,   -- 乐观锁版本号
                 created_at      TEXT NOT NULL,
@@ -88,6 +89,19 @@ def init_db() -> None:
             """
         )
         _migrate_to_platform_unique(conn)
+        _ensure_reply_context_column(conn)
+
+
+def _ensure_reply_context_column(conn) -> None:
+    """给老库补 reply_context 列。
+
+    这一列是后加的（给「回复原路返回」存凭证用），已经跑起来的实例里
+    表结构不会自己变。SQLite 的 ADD COLUMN 只加空列、不重建表、不动已有数据，
+    重复执行也安全。
+    """
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
+    if "reply_context" not in columns:
+        conn.execute("ALTER TABLE messages ADD COLUMN reply_context TEXT")
 
 
 def _is_legacy_unique(conn, table: str) -> bool:
@@ -131,6 +145,7 @@ def _migrate_to_platform_unique(conn) -> None:
                 msg_type        TEXT NOT NULL,
                 content         TEXT NOT NULL,
                 reply_to        TEXT,
+                reply_context   TEXT,
                 status          TEXT NOT NULL,
                 version         INTEGER NOT NULL DEFAULT 1,
                 created_at      TEXT NOT NULL,
@@ -193,6 +208,12 @@ def _migrate_to_platform_unique(conn) -> None:
 
 
 def _row_to_message(row) -> dict:
+    # 老库可能还没这一列（迁移之前读到的行），取不到就当没有凭证
+    try:
+        reply_context = json.loads(row["reply_context"]) if row["reply_context"] else {}
+    except (IndexError, KeyError, json.JSONDecodeError):
+        reply_context = {}
+
     return {
         "id": row["id"],
         "platform": row["platform"],
@@ -202,6 +223,7 @@ def _row_to_message(row) -> dict:
         "msg_type": row["msg_type"],
         "content": json.loads(row["content"]),
         "reply_to": row["reply_to"],
+        "reply_context": reply_context,
         "status": row["status"],
         "version": row["version"],
         "created_at": row["created_at"],
@@ -221,8 +243,8 @@ def insert_message(message: dict) -> bool:
                 INSERT INTO messages (
                     id, platform, event_id, conversation_id, conversation_name,
                     sender_id, sender_name, msg_type, content, reply_to,
-                    status, version, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reply_context, status, version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message["id"],
@@ -235,6 +257,7 @@ def insert_message(message: dict) -> bool:
                     message["msg_type"],
                     json.dumps(message["content"], ensure_ascii=False),
                     message.get("reply_to"),
+                    json.dumps(message.get("reply_context") or {}, ensure_ascii=False),
                     message["status"],
                     1,
                     message["created_at"],

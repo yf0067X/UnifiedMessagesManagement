@@ -24,8 +24,13 @@ class PlatformAdapter(ABC):
         """平台事件 → 标准消息 dict。字段见 core/schema.py。"""
 
     @abstractmethod
-    def send(self, conversation_id: str, msg_type: str, content: dict) -> dict:
+    def send(self, conversation_id: str, msg_type: str, content: dict,
+             context: dict | None = None) -> dict:
         """发送一条消息。返回 {"ok": bool, "platform_msg_id": str, "error": str}。
+
+        context 是收到这条消息时平台顺带给的「原路返回」凭证（钉钉 sessionWebhook、
+        企业微信 FromUserName 之类）。适配器能原路回就原路回，不能就用平台默认通道，
+        并在返回值里用 channel 字段说明实际走了哪条，方便流水线里看清。
 
         只做单次调用。限流重试、Token 刷新这些统一放在 core/service.py 处理，
         否则每加一个平台就要重写一遍重试逻辑。
