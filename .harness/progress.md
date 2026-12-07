@@ -2,18 +2,30 @@
 
 > 本文件只记录导航信息。唯一任务状态见 `feature_list.json`；唯一验收结论见验证命令与 evidence。
 
-## 当前交接（2026-11-13）
+## 当前交接（2026-12-07）
 
-- 当前分支：`harness/bootstrap`
-- 当前主任务：工具无关 Harness 已建立并完成自检；这不是产品功能完成。
-- 实测基线：27 个 Harness 单元测试、`validate`、`ci`、`history HEAD^ HEAD` 通过；`gate G2` 如实失败并归档到 `.harness/evidence/G2/result.json`；任务状态 0/33。
-- Harness 首个提交：`1d8713a`；跨平台证据哈希规范化在其后的修复提交中完成。
-- 唯一推荐下一动作：先由真实人工处理 `PREP-01`（赛题确认），同时补齐 `PREP-02` 账号 Checklist；随后按依赖推进 G1 与 G2 契约，不要并行启动产品实现。
-- 外部动作：仓库维护者需在 GitHub 为 `main` 启用 CODEOWNERS 强制评审与 `harness` 必需状态检查；本地无法代替该分支保护。
-- 风险：飞书/钉钉账号权限是外部依赖；11/20 初赛硬截止不变。
-- 禁止：把 Harness 文件创建成功表述为 G0/G1/G2 已通过。
+- 当前分支：`main`（已把 `origin/main` 的 harness + demo 合入本地工作，合并提交 `691fe05`）。
+- 代码位置：根目录（`app.py` / `core/` / `adapters/` / `web/` / `tests/`）是活跃实现；
+  `demo/统一消息管理_初赛提交/` 只作为初赛提交快照保留，不再单独演进。
+- 实测基线（2026-12-07）：`python -m unittest discover -s tests` → **56 个用例全绿**；
+  `harness.py doctor` / `validate` / `pre-commit` 通过；任务状态仍是 0/33。
+- 本轮改动：mock 接口参数错误 500→400、模拟模式未签名回调默认 403、
+  解析失败队列上限、飞书验签常量时间比较、异常文案脱敏、
+  飞书/钉钉 token 失效即时刷新重发（NFR-02 后半）。
+- 唯一推荐下一动作：由真人以真实姓名批准 `PREP-01` / `PREP-02`（`PREP-03` 需真实收发截图），
+  再按依赖给 `RA-01`～`RA-04`、`DS-01`～`DS-05` 补 `verification` 并逐个 `verify`。
+  在这之前直接 `verify IM-*` 一定失败，不是代码问题。
+- 未完成的大项：待办聚合（Should）、NFR-05 并发压测、NFR-08 纯净 Linux 部署演练两次、
+  DS-01～DS-05 契约与 ADR（SSE 取代 WebSocket 的决策要落文档）。
+- 风险：本机没有安装 Docker，`DP-01/DP-02` 无法在本轮验证；飞书接收仍受租户策略阻塞。
+- 禁止：把本轮代码改动表述为 G3/G4 门禁通过。
 
 ## 历史摘要
+
+### 2026-11-18 · Demo 全面审查
+
+- 审查报告见 `docs/review/demo-review-2026-11-18.md`；结论是 demo 质量合格但游离于 harness 之外，
+  另列 18 项问题（2 处 500、模拟模式回调开口、NFR-02 后半缺失等）。本轮已修其中 5 项。
 
 ### 2026-11-13 · Harness bootstrap
 

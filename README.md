@@ -8,30 +8,31 @@
 UnifiedMessagesManagement/
 ├── AGENTS.md                      # Agent 协作协议（所有 AI 工具先读）
 ├── .harness/                      # 任务状态、角色、门禁与证据
-├── docs/                          # 需求基线、设计文档等赛事资料
+├── app.py                         # 应用入口（活跃实现）
+├── config.py                      # 配置，全部走环境变量
+├── core/                          # 消息总线、状态机、存储等核心逻辑
+├── adapters/                      # 钉钉 / 飞书适配器
+├── web/                           # Web 界面（templates + static）
+├── tests/                         # 单元测试
+├── docs/                          # 需求基线、架构、接入指南、验证记录
 ├── contracts/                     # G2 可执行契约（占位待补）
-└── demo/                          # 演示模块
-    └── 统一消息管理_初赛提交/      # 初赛提交版本（2026-11-17 final）
-        ├── app.py                 # 应用入口
-        ├── config.py              # 配置
-        ├── adapters/              # 钉钉 / 飞书等消息平台适配器
-        ├── core/                  # 消息总线、状态机、存储等核心逻辑
-        ├── web/                   # Web 界面（templates + static）
-        ├── tests/                 # 单元测试
-        ├── docs/                  # 架构、接入指南、验证记录
-        ├── Dockerfile             # 容器化部署
-        └── docker-compose.yml
+└── demo/                          # 初赛提交快照（2026-11-17 final，只读参考）
+    └── 统一消息管理_初赛提交/
 ```
 
-## 快速开始（Demo）
+根目录是活跃代码；`demo/` 是初赛提交那一刻的快照，用于答辩时对账，不再单独演进。
+
+## 快速开始
 
 ```bash
-cd demo/统一消息管理_初赛提交
 pip install -r requirements.txt
 python app.py
 ```
 
-详见 `demo/统一消息管理_初赛提交/README.md`。
+打开 http://127.0.0.1:8000 ，用 `demo / demo1234` 登录（账号口令见 `.env` 里的 `UMM_USER` / `UMM_PASSWORD`）。
+默认是模拟模式，不需要任何平台凭证就能跑通「接收 → 展示 → 处理 → 回复 → 状态回流」。
+
+接真实平台看 `docs/飞书接入指南.md`、`docs/钉钉接入指南.md`；跑起来之后的实测记录在 `docs/验证记录.md`。
 
 ## 项目 Harness
 
@@ -84,4 +85,4 @@ python -m unittest discover -s .harness/scripts -p "test_*.py"
 - `.harness/execution-plan.json`：2026-11-13 重排后的当前执行计划。
 - `contracts/` 与 `docs/design/`：G2 可执行契约和设计交付物。
 
-**当前不是产品完成态。** Harness 任务为 0/33；`demo/` 内为初赛提交快照（40 个单测可跑，详见其 README 与验证记录），尚未映射进 harness 任务与证据体系。G0 需要人工账号/连通证据，G1/G2 需按依赖逐步验证。实时状态以 `status` 命令为准。
+**Harness 任务仍是 0/33，但这不代表代码没跑起来。** `main` 上根目录已有一套可运行实现（56 个单测全绿，模拟模式闭环可演示），只是还没按 IM-01～IM-06 的边界逐个 `verify` 归档证据——那是流程账，不是功能账。G0 需要人工账号/连通证据，G1/G2 需按依赖逐步验证。实时状态以 `status` 命令为准。
