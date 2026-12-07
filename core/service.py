@@ -213,6 +213,15 @@ def reply(message_id: str, text: str, simulate_failure: bool = False, simulate_d
     if not message:
         raise KeyError(f"消息 {message_id} 不存在")
 
+    # 已回复/已确认/已归档/已忽略的消息不再走回复流程。
+    # 状态机本身也会拒掉这类跳转，但这里提前拦一道，给出能照着操作的人话提示，
+    # 而不是让前端只看到一句「已发送 不能直接变成 回复中」。
+    if message["status"] in {"replied", "confirmed", "dead", "ignored"}:
+        label = config.STATUS_LABEL.get(message["status"], message["status"])
+        raise state_machine.IllegalTransition(
+            f"该消息当前为「{label}」，不能再重复回复；如需补充说明，请在原会话直接跟进"
+        )
+
     # 用户很可能没点「标记已处理」，看到消息就直接写回复。
     # 状态机不允许 stored/displayed → replying，硬转会抛 409，页面上只剩一句红字。
     # 这里补上缺的两步，和 process() 的处理方式保持一致。

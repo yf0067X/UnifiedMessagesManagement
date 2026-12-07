@@ -285,6 +285,19 @@ class ReplyStateTest(unittest.TestCase):
         with self.assertRaises(state_machine.IllegalTransition):
             service.reply(message_id, "死信之后不能再回")
 
+    def test_replied_message_cannot_be_replied_again(self):
+        """已经发过回复的消息不能再点一次回复，后端要给出人话提示。"""
+        from core import service, state_machine
+        message_id = self._new_message()
+        sent = {"ok": True, "platform_msg_id": "x", "error": "", "channel": "mock"}
+
+        with mock.patch.object(service.ADAPTERS["dingtalk"], "send", return_value=sent):
+            service.reply(message_id, "第一次回复")
+
+        with self.assertRaises(state_machine.IllegalTransition) as ctx:
+            service.reply(message_id, "第二次回复")
+        self.assertIn("不能再重复回复", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

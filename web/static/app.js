@@ -226,15 +226,25 @@ function renderDetail() {
   // 状态决定哪些按钮可用
   const status = m.status;
   const canProcess = ['displayed', 'stored'].includes(status);
-  const canReply = ['processed', 'replied', 'send_failed', 'displayed'].includes(status);
+  // 已发送/已确认/已归档/已忽略的消息不再提供回复入口，
+  // 否则点下去会被状态机挡成 409；发送失败仍允许重试。
+  const canReply = ['processed', 'send_failed', 'displayed'].includes(status);
   const canConfirm = status === 'replied';
 
   $('btn-process').disabled = !canProcess;
   $('btn-reply').disabled = !canReply;
   $('btn-confirm').disabled = !canConfirm;
+  $('reply-input').disabled = !canReply;
+  $('simulate-failure').disabled = !canReply;
+  $('simulate-dead').disabled = !canReply;
   $('btn-process').style.opacity = canProcess ? 1 : .45;
   $('btn-reply').style.opacity = canReply ? 1 : .45;
   $('btn-confirm').style.opacity = canConfirm ? 1 : .45;
+  $('reply-input').placeholder = canReply
+    ? '在这里写回复，内容会发到对应平台'
+    : (status === 'replied' || status === 'confirmed')
+      ? '该消息已回复，如需跟进请在原会话直接补充'
+      : '当前状态不能回复';
 }
 
 /* ---------------------------------------------------------------- 流水线 */
@@ -374,8 +384,8 @@ async function doReply() {
     }
   } catch (err) {
     alert(err.message);
-  } finally {
-    $('btn-reply').disabled = false;
+    // 失败后按最新状态重绘，避免按钮停在可点状态
+    await refreshDetail().catch(() => {});
   }
 }
 
