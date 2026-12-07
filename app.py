@@ -155,6 +155,7 @@ def create_app() -> Flask:
         message = store.get_message(message_id)
         if not message:
             return jsonify({"error": "消息不存在"}), 404
+        _decorate(message)
         return jsonify({
             "message": message,
             "traces": store.get_traces(message_id),
@@ -236,7 +237,7 @@ def create_app() -> Flask:
         try:
             return jsonify(service.receive_mock(data.get("platform")))
         except service.ReceiveError as e:
-            # 平台名写错（比如填了还没接入的 wecom）是参数问题，不是服务器故障
+            # 平台名写错（比如填了还没接入的 weibo）是参数问题，不是服务器故障
             return jsonify({"ok": False, "code": "BAD_PLATFORM", "stage": e.stage, "error": e.reason}), 400
 
     @app.post("/api/mock/duplicate")

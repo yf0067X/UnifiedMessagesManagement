@@ -82,6 +82,17 @@ DINGTALK_STREAM_ENABLED = os.getenv("UMM_DINGTALK_STREAM", "0") == "1"
 WECOM = {
     "corp_id": os.getenv("WECOM_CORP_ID", ""),
     "corp_secret": os.getenv("WECOM_CORP_SECRET", ""),
+    # 自建应用的 AgentId，发应用消息时必填（通讯录 → 应用 → 点进应用可见）。
+    "agent_id": os.getenv("WECOM_AGENT_ID", ""),
+    # 群机器人的 Webhook（形如 https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx）。
+    # 填了之后发送直接走它，不需要 corp_id / secret，也不用 AgentId。
+    "webhook_url": os.getenv("WECOM_WEBHOOK_URL", ""),
+    # 应用消息的默认收件人 userid；留空则必须传 conversation_id 当 userid 用。
+    "default_user_id": os.getenv("WECOM_DEFAULT_USER_ID", ""),
+    # 回调验签用。企业微信后台「接收消息」里那三项：Token、EncodingAESKey、随机串，
+    # Token 用来算 sha1 签名，AESKey 只有在解密官方 XML 回调时才用得上（见 docs）。
+    "token": os.getenv("WECOM_TOKEN", ""),
+    "encoding_aes_key": os.getenv("WECOM_ENCODING_AES_KEY", ""),
     "base_url": "https://qyapi.weixin.qq.com/cgi-bin",
 }
 

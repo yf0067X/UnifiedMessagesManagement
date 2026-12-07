@@ -31,7 +31,7 @@
       <div class="brand-mark"></div>
       <div>
         <h1>统一消息管理</h1>
-        <p class="brand-sub">一个入口收两个平台的消息，回复发得出去，状态回得来</p>
+        <p class="brand-sub">一个入口收三个平台的消息，回复发得出去，状态回得来</p>
       </div>
     </div>
     <div class="topbar-right">
@@ -52,6 +52,7 @@
           <button class="chip active" data-platform="">全部</button>
           <button class="chip" data-platform="feishu">飞书</button>
           <button class="chip" data-platform="dingtalk">钉钉</button>
+          <button class="chip" data-platform="wecom">企业微信</button>
           <select id="status-filter" class="status-select" title="按状态筛选">
             <option value="">全部状态</option>
             {% for value, label in status_options %}
@@ -136,6 +137,7 @@
       <button class="chip active" data-platform="">所有平台</button>
       <button class="chip" data-platform="feishu">飞书</button>
       <button class="chip" data-platform="dingtalk">钉钉</button>
+      <button class="chip" data-platform="wecom">企业微信</button>
     </div>
     <button class="btn" id="btn-todo-mock">模拟一条待办</button>
   </div>

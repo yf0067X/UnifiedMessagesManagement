@@ -191,7 +191,7 @@ async function selectMessage(id) {
 function renderDetail() {
   if (!state.detail) return;
   const m = state.detail.message;
-  const color = m.platform === 'feishu' ? 'var(--feishu)' : 'var(--dingtalk)';
+  const color = m.platform_color || '#888';
 
   $('detail-status').innerHTML = `<span class="status-tag s-${m.status}">${state.detail.status_label}</span>`;
   $('detail-footer').classList.remove('hidden');
@@ -216,7 +216,7 @@ function renderDetail() {
     </div>
     ${contentHtml}
     <div class="detail-facts">
-      <div class="fact"><div class="fact-key">来源平台</div><div class="fact-val">${m.platform === 'feishu' ? '飞书' : '钉钉'}</div></div>
+      <div class="fact"><div class="fact-key">来源平台</div><div class="fact-val">${escapeHtml(m.platform_label || m.platform)}</div></div>
       <div class="fact"><div class="fact-key">消息类型</div><div class="fact-val">${m.msg_type === 'text' ? '文本' : '文件'}</div></div>
       <div class="fact"><div class="fact-key">会话 ID</div><div class="fact-val">${escapeHtml(m.conversation.id)}</div></div>
       <div class="fact"><div class="fact-key">当前状态</div><div class="fact-val">${state.detail.status_label}</div></div>
@@ -327,8 +327,11 @@ function renderStats() {
   const todoStats = state.overview.todos || { open: 0 };
   const cards = [
     { num: s.total, label: '累计消息' },
-    { num: (s.by_platform.feishu || 0), label: '来自飞书' },
-    { num: (s.by_platform.dingtalk || 0), label: '来自钉钉' },
+    // 平台卡片跟着适配器注册表走：哪天再加一个平台，这里不用改
+    ...(state.overview.platforms || []).map((p) => ({
+      num: (s.by_platform[p.name] || 0),
+      label: `来自${p.label}`,
+    })),
     { num: (s.by_status.replied || 0) + (s.by_status.confirmed || 0), label: '已回复' },
     { num: todoStats.open, label: '未完成待办' },
   ];
@@ -575,7 +578,8 @@ $('status-filter').addEventListener('change', (e) => {
 
 $('btn-push').addEventListener('click', async () => {
   try {
-    const plat = Math.random() < 0.5 ? 'feishu' : 'dingtalk';
+    const plats = (state.overview && state.overview.platforms) || [];
+    const plat = plats.length ? plats[Math.floor(Math.random() * plats.length)].name : 'feishu';
     await api('/api/mock/push', { method: 'POST', body: JSON.stringify({ platform: plat }) });
   } catch (err) { alert(err.message); }
 });
@@ -649,7 +653,8 @@ $('todo-platform-filters').addEventListener('click', (e) => {
 
 $('btn-todo-mock').addEventListener('click', async () => {
   try {
-    const plat = Math.random() < 0.5 ? 'feishu' : 'dingtalk';
+    const plats = (state.overview && state.overview.platforms) || [];
+    const plat = plats.length ? plats[Math.floor(Math.random() * plats.length)].name : 'feishu';
     await api('/api/mock/todo', { method: 'POST', body: JSON.stringify({ platform: plat }) });
     await loadTodos();
   } catch (err) { alert(err.message); }

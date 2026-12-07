@@ -183,6 +183,10 @@ buildx        → failed to mount ...: operation not permitted
 | `DINGTALK_APP_KEY` / `DINGTALK_APP_SECRET` | 空 | 钉钉企业内部应用 |
 | `DINGTALK_WEBHOOK_URL` / `DINGTALK_WEBHOOK_SECRET` | 空 | 钉钉群机器人（加签才需要 secret） |
 | `DINGTALK_DEFAULT_USER_ID` | 空 | 单聊回复的收件人 userId，不能填加密的 senderId |
+| `WECOM_CORP_ID` / `WECOM_CORP_SECRET` / `WECOM_AGENT_ID` | 空 | 企业微信自建应用，发应用消息用 |
+| `WECOM_WEBHOOK_URL` | 空 | 企业微信群机器人，填了发送走它，不需要上面前三项 |
+| `WECOM_TOKEN` / `WECOM_ENCODING_AES_KEY` | 空 | 企业微信回调验签；AES 解密官方 XML 回调尚未实现 |
+| `WECOM_DEFAULT_USER_ID` | 空 | 应用消息默认收件人 userid，留空则用会话 ID 当 userid |
 
 完整模板见 `.env.example`。
 

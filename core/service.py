@@ -8,20 +8,24 @@
 每一步都会往事件总线发一条 pipeline 事件，前端据此按顺序点亮流程图上的节点。
 """
 
+import random
 import time
 import uuid
 
 import config
 from adapters.dingtalk import DingTalkAdapter
 from adapters.feishu import FeishuAdapter
+from adapters.wecom import WeComAdapter
 from adapters import mock_feed
 from core import bus, schema, state_machine, store
 from core.schema import now_iso
 
-# 适配器注册表。加企业微信时，这里挂一个 WeComAdapter 就行。
+# 适配器注册表。新增平台只要写一个 Adapter 挂在这里，
+# 前端平台筛选、统计卡片、演示数据都会自动带上它。
 ADAPTERS = {
     "feishu": FeishuAdapter(),
     "dingtalk": DingTalkAdapter(),
+    "wecom": WeComAdapter(),
 }
 
 
@@ -51,7 +55,7 @@ def _require_adapter(platform: str | None):
     """取适配器，取不到就按「验签阶段未知平台」报错。
 
     演示接口也走这里：以前 receive_mock 直接拿平台名去查演示数据，
-    传个没接入的 wecom 会抛 KeyError，页面看到的是 500。
+    传个没接入的 weibo 会抛 KeyError，页面看到的是 500。
     """
     adapter = ADAPTERS.get(platform or "")
     if not adapter:
@@ -138,8 +142,8 @@ def receive(platform: str, payload: dict, headers: dict | None = None,
 
 
 def receive_mock(platform: str | None = None) -> dict:
-    """演示用：造一条模拟事件走完整接收流程。"""
-    platform = platform or ("feishu" if time.time() % 2 < 1 else "dingtalk")
+    """演示用：造一条模拟事件走完整接收流程。不指定平台就三个平台随机来一条。"""
+    platform = platform or random.choice(list(ADAPTERS))
     _require_adapter(platform)
     payload = mock_feed.make_event(platform)
     return receive(platform, payload, {}, preparsed=True)
@@ -294,7 +298,7 @@ def seed_demo(count: int = 5) -> list[dict]:
     每三条里掺一条待办，这样待办面板一进去就有东西可看，
     不用先手动点一遍「模拟待办」。
     """
-    platforms = ["feishu", "dingtalk"]
+    platforms = list(ADAPTERS)
     created = []
     for i in range(count):
         platform = platforms[i % len(platforms)]

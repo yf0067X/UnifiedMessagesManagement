@@ -16,7 +16,7 @@ Flask 应用层（app.py）
    ├─ 存储（core/store.py，SQLite）
    └─ 事件总线（core/bus.py，SSE）
 适配器层（adapters/）
-   │  飞书 / 钉钉 / 模拟事件源
+   │  飞书 / 钉钉 / 企业微信 / 模拟事件源
 平台开放 API
 ```
 

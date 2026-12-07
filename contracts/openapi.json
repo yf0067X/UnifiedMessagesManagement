@@ -303,7 +303,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {"platform": {"enum": ["feishu", "dingtalk"], "default": "feishu"}}
+                "properties": {"platform": {"enum": ["feishu", "dingtalk", "wecom"], "default": "feishu"}}
               }
             }
           }
@@ -325,7 +325,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {"platform": {"enum": ["feishu", "dingtalk"], "default": "feishu"}}
+                "properties": {"platform": {"enum": ["feishu", "dingtalk", "wecom"], "default": "feishu"}}
               }
             }
           }
@@ -348,7 +348,7 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "platform": {"enum": ["feishu", "dingtalk"], "default": "feishu"},
+                  "platform": {"enum": ["feishu", "dingtalk", "wecom"], "default": "feishu"},
                   "title": {"type": "string", "description": "留空则从内置标题池里挑一条"}
                 }
               }
@@ -433,7 +433,7 @@
         "summary": "平台事件回调",
         "description": "飞书首次配置回调地址时会发 url_verification，此时原样回 challenge。模拟模式下未签名回调默认 403，需 UMM_ALLOW_UNSIGNED_WEBHOOK=1 才放行。",
         "parameters": [
-          {"name": "platform", "in": "path", "required": true, "schema": {"enum": ["feishu", "dingtalk"]}}
+          {"name": "platform", "in": "path", "required": true, "schema": {"enum": ["feishu", "dingtalk", "wecom"]}}
         ],
         "requestBody": {
           "required": true,

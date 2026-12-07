@@ -17,7 +17,7 @@
     },
     "platform": {
       "enum": ["feishu", "dingtalk", "wecom"],
-      "description": "来源平台。wecom 目前只有占位，适配器未实现。"
+      "description": "来源平台。三个平台均已接入：wecom 发送支持群机器人与应用消息，接收为明文 JSON，官方加密 XML 回调待实现。"
     },
     "event_id": {
       "type": "string",

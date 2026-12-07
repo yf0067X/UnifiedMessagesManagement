@@ -66,15 +66,15 @@ class MockEndpointTest(ApiTestCase):
         self.assertEqual(3, len(resp.get_json()["created"]))
 
     def test_push_unknown_platform_returns_400(self):
-        """企微还没接，传 wecom 是参数问题，不是服务器炸了。"""
-        resp = self.client.post("/api/mock/push", json={"platform": "wecom"})
+        """平台名写错（比如还没接的 weibo）是参数问题，不是服务器炸了。"""
+        resp = self.client.post("/api/mock/push", json={"platform": "weibo"})
         self.assertEqual(400, resp.status_code)
         body = resp.get_json()
         self.assertEqual("verify", body["stage"])
         self.assertIn("未知平台", body["error"])
 
     def test_duplicate_unknown_platform_returns_400(self):
-        resp = self.client.post("/api/mock/duplicate", json={"platform": "wecom"})
+        resp = self.client.post("/api/mock/duplicate", json={"platform": "weibo"})
         self.assertEqual(400, resp.status_code)
         self.assertEqual("verify", resp.get_json()["stage"])
 

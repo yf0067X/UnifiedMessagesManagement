@@ -143,7 +143,7 @@ class TodoApiTest(unittest.TestCase):
         self.assertEqual("NOT_FOUND", resp.get_json()["code"])
 
     def test_mock_todo_unknown_platform_returns_400(self):
-        resp = self.client.post("/api/mock/todo", json={"platform": "wecom"})
+        resp = self.client.post("/api/mock/todo", json={"platform": "weibo"})
         self.assertEqual(400, resp.status_code)
         self.assertEqual("verify", resp.get_json()["stage"])
 

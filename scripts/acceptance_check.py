@@ -133,6 +133,14 @@ def test_receive(c):
           f"before={count_before}, after={len(jget(body, 'items', default=[]))}")
 
     status, body = c.api("POST", "/api/mock/push", {"platform": "wecom"})
+    check("模拟接收企业微信消息成功", status == 200 and jget(body, "result") == "accepted", body)
+    wecom_id = jget(body, "message_id")
+    status, body = c.api("GET", f"/api/messages/{wecom_id}")
+    check("企业微信消息来源标记正确",
+          jget(body, "message", "platform") == "wecom"
+          and jget(body, "message", "platform_label") == "企业微信", body)
+
+    status, body = c.api("POST", "/api/mock/push", {"platform": "weibo"})
     check("未接入平台返回 400", status == 400 and jget(body, "code") == "BAD_PLATFORM", body)
 
     return first_id
@@ -245,6 +253,15 @@ def test_todos(c):
     check("按平台筛选生效（钉钉下没有这条）",
           title not in [t.get("title") for t in jget(body, "items", default=[])])
 
+    wecom_title = f"企业微信待办-{int(time.time())}"
+    status, body = c.api("POST", "/api/mock/todo", {"platform": "wecom", "title": wecom_title})
+    check("企业微信待办能造出来", status == 200 and jget(body, "result") == "accepted", body)
+    status, body = c.api("GET", "/api/todos?platform=wecom&state=open")
+    wecom_todos = jget(body, "items", default=[])
+    check("企业微信待办按平台筛得出来",
+          any(t.get("title") == wecom_title for t in wecom_todos)
+          and all(t.get("platform") == "wecom" for t in wecom_todos), [t.get("title") for t in wecom_todos[:5]])
+
     status, body = c.api("POST", f"/api/todos/{todo_id}/done")
     check("标记待办完成", status == 200 and jget(body, "todo", "state") == "done", body)
 
@@ -284,6 +301,15 @@ def test_mock_and_limits(c):
           all(i.get("platform") == "feishu" for i in jget(body, "items", default=[])),
           f"count={len(jget(body, 'items', default=[]))}")
 
+    status, body = c.api("GET", "/api/messages?platform=wecom")
+    check("企业微信也能单独筛选",
+          all(i.get("platform") == "wecom" for i in jget(body, "items", default=[])),
+          f"count={len(jget(body, 'items', default=[]))}")
+
+    status, body = c.api("GET", "/api/overview")
+    names = [p.get("name") for p in jget(body, "platforms", default=[])]
+    check("总览列出三个平台", names == ["feishu", "dingtalk", "wecom"], names)
+
 
 def test_webhook(c):
     print("\n== 9. 平台回调 ==")
@@ -294,8 +320,13 @@ def test_webhook(c):
     status, body = c.api("POST", "/webhook/feishu", {"type": "event_callback", "event": {}})
     check("模拟模式下未签名回调被拒（403）", status == 403, f"status={status}, body={body}")
 
-    status, body = c.api("POST", "/webhook/wecom", {})
-    check("未接入平台的回调返回 400", status in (400, 403), f"status={status}")
+    status, body = c.api("POST", "/webhook/wecom", {"msgid": "m1"})
+    check("企业微信回调同样受未签名保护（403）", status == 403, f"status={status}")
+
+    status, body = c.api("POST", "/webhook/weibo", {})
+    check("未接入平台的回调不会被当成成功（mock 下先被未签名闸门拦）",
+          status == 403 and "UMM_ALLOW_UNSIGNED_WEBHOOK" in (jget(body, "msg") or ""),
+          f"status={status}, body={body}")
 
 
 def test_sse(c):
