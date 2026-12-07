@@ -24,6 +24,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 
 import config
 from adapters.dingtalk_stream import get_runner as get_stream_runner
+from adapters.wecom import parse_xml as parse_wecom_xml
 from core import bus, schema, service, state_machine, store
 
 
@@ -308,10 +309,43 @@ def create_app() -> Flask:
         )
 
     # ------------------------------------------------------------ 平台回调
+    @app.get("/webhook/<platform>")
+    def webhook_verify(platform):
+        """企业微信保存回调地址时会先 GET 一次带 echostr 的校验。
+
+        必须按官方规则解密后把明文原样吐回去，否则后台一直提示「回调地址校验失败」，
+        地址根本存不下来。飞书用 POST 里的 url_verification 做这件事，所以只有企微需要 GET。
+        """
+        adapter = service.ADAPTERS.get(platform)
+        if not adapter:
+            return Response("unknown platform", status=404, mimetype="text/plain")
+        if platform != "wecom":
+            return Response("该平台不支持 GET 校验，请用 POST 回调", status=405, mimetype="text/plain")
+        try:
+            return Response(adapter.echo(request.args.to_dict()), mimetype="text/plain")
+        except Exception as e:
+            return Response(f"echo failed: {e}", status=400, mimetype="text/plain")
+
     @app.post("/webhook/<platform>")
     def webhook(platform):
         """真实平台把事件推到这里。飞书填回调地址、钉钉配机器人时用这个路径。"""
-        payload = request.get_json(silent=True) or {}
+        payload = request.get_json(silent=True)
+
+        # 企业微信 POST 的是 XML（Content-Type: text/xml），不是 JSON，
+        # 所以 JSON 解析不到时按 XML 再试一次，别把正常回调当成空包丢掉。
+        if payload is None:
+            raw = (request.get_data(cache=True) or b"").decode("utf-8", "replace").strip()
+            if raw.startswith("<"):
+                try:
+                    payload = parse_wecom_xml(raw)
+                except ValueError as e:
+                    return jsonify({"code": -1, "msg": str(e)}), 400
+            else:
+                payload = {}
+
+        # 企业微信把 msg_signature / timestamp / nonce 放在 URL 参数上，
+        # 正文只有 <Encrypt>，不合并进来验签永远缺三项。
+        payload = {**request.args.to_dict(), **payload}
 
         # 飞书保存回调地址时会先发一次 url_verification，必须原样回 challenge，
         # 否则开放平台后台一直提示「请求地址校验失败」，地址存不下来。
@@ -331,6 +365,10 @@ def create_app() -> Flask:
             result = service.receive(platform, payload, dict(request.headers))
         except service.ReceiveError as e:
             return jsonify({"code": -1, "msg": e.reason}), 400
+
+        # 企业微信只认 200 + 正文 "success"（或空），回 JSON 会被当成失败不停重推
+        if platform == "wecom":
+            return Response("success", mimetype="text/plain")
 
         if result["result"] == "duplicate":
             return jsonify({"code": 0, "msg": "duplicate"})

@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -63,8 +64,8 @@ class WeComParseTest(unittest.TestCase):
         self.assertEqual("file", message["msg_type"])
         self.assertEqual("合同.pdf", message["content"]["file_name"])
 
-    def test_encrypted_payload_raises(self):
-        """官方加密回调还没支持，必须明确报错，不能假装解析成功。"""
+    def test_encrypted_payload_without_key_raises(self):
+        """没配 EncodingAESKey 时收到加密回调必须明确报错，不能假装解析成功。"""
         with self.assertRaises(ValueError):
             self.adapter.parse({"encrypt": "abc123", "msg_signature": "sig"})
 
@@ -184,6 +185,206 @@ class WeComEndToEndTest(unittest.TestCase):
         body = self.client.get("/api/overview").get_json()
         names = [p["name"] for p in body["platforms"]]
         self.assertEqual(["feishu", "dingtalk", "wecom"], names)
+
+
+class WeComCryptoTest(unittest.TestCase):
+    """官方加解密：造真密文，走真解密，别用假数据糊过去。"""
+
+    AES_KEY = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"  # 43 位，符合 EncodingAESKey 长度
+    CORP_ID = "wwtestcorp"
+
+    def setUp(self):
+        self.adapter = WeComAdapter()
+        self._orig = {"MODE": config.MODE, "WECOM": dict(config.WECOM)}
+        config.MODE = "real"
+        config.WECOM = dict(
+            config.WECOM,
+            token="tok",
+            corp_id=self.CORP_ID,
+            encoding_aes_key=self.AES_KEY,
+            webhook_url="",
+        )
+
+    def tearDown(self):
+        config.MODE = self._orig["MODE"]
+        config.WECOM = self._orig["WECOM"]
+
+    def _sign(self, timestamp, nonce, content):
+        raw = "".join(sorted(["tok", timestamp, nonce, content]))
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+    def _xml(self, content="验收时间改到周四", msg_id="9001"):
+        return (
+            "<xml><ToUserName><![CDATA[wwtestcorp]]></ToUserName>"
+            "<FromUserName><![CDATA[zhangsan]]></FromUserName>"
+            "<CreateTime>1700000000</CreateTime>"
+            "<MsgType><![CDATA[text]]></MsgType>"
+            f"<Content><![CDATA[{content}]]></Content>"
+            f"<MsgId>{msg_id}</MsgId>"
+            "<AgentID>1000002</AgentID></xml>"
+        )
+
+    def _callback(self, xml_text):
+        """按企业微信的方式拼一条回调：正文只有 <Encrypt>，签名三项挂 URL。"""
+        encrypted = self.adapter.encrypt(xml_text)
+        timestamp, nonce = "1700000000", "13579"
+        return {
+            "encrypt": encrypted,
+            "msg_signature": self._sign(timestamp, nonce, encrypted),
+            "timestamp": timestamp,
+            "nonce": nonce,
+        }
+
+    def test_encrypt_decrypt_roundtrip(self):
+        plain = self._xml()
+        self.assertEqual(plain, self.adapter.decrypt(self.adapter.encrypt(plain)))
+
+    def test_wrong_key_rejected(self):
+        encrypted = self.adapter.encrypt(self._xml())
+        config.WECOM = dict(config.WECOM, encoding_aes_key="Z" * 43)
+        with self.assertRaises(ValueError):
+            self.adapter.decrypt(encrypted)
+
+    def test_receiveid_mismatch_rejected(self):
+        encrypted = self.adapter.encrypt(self._xml(), receive_id="wwothercorp")
+        with self.assertRaises(ValueError):
+            self.adapter.decrypt(encrypted)
+
+    def test_short_aes_key_rejected(self):
+        config.WECOM = dict(config.WECOM, encoding_aes_key="tooshort")
+        with self.assertRaises(ValueError):
+            self.adapter.decrypt("anything")
+
+    def test_parse_encrypted_xml(self):
+        payload = self._callback(self._xml())
+        self.assertTrue(self.adapter.verify(payload, {}))
+
+        message = self.adapter.parse(payload)
+        self.assertEqual("wecom", message["platform"])
+        self.assertEqual("9001", message["event_id"])
+        self.assertEqual("zhangsan", message["sender"]["id"])
+        self.assertEqual("验收时间改到周四", message["content"]["text"])
+
+    def test_event_callback_gets_stable_event_id(self):
+        xml_text = (
+            "<xml><ToUserName><![CDATA[wwtestcorp]]></ToUserName>"
+            "<FromUserName><![CDATA[lisi]]></FromUserName>"
+            "<CreateTime>1700000123</CreateTime>"
+            "<MsgType><![CDATA[event]]></MsgType>"
+            "<Event><![CDATA[enter_agent]]></Event></xml>"
+        )
+        first = self.adapter.parse(self._callback(xml_text))
+        second = self.adapter.parse(self._callback(xml_text))
+        self.assertEqual("text", first["msg_type"])
+        self.assertIn("enter_agent", first["content"]["text"])
+        # 事件没有 MsgId，靠「事件+时间+发送人」凑出的键必须稳定，否则重推会重复入库
+        self.assertEqual(first["event_id"], second["event_id"])
+
+    def test_echo_returns_decrypted_echostr(self):
+        echostr = self.adapter.encrypt("1234567890123456")
+        timestamp, nonce = "1700000000", "24680"
+        query = {
+            "echostr": echostr,
+            "msg_signature": self._sign(timestamp, nonce, echostr),
+            "timestamp": timestamp,
+            "nonce": nonce,
+        }
+        self.assertEqual("1234567890123456", self.adapter.echo(query))
+
+    def test_echo_rejects_bad_signature(self):
+        echostr = self.adapter.encrypt("1234567890123456")
+        query = {"echostr": echostr, "msg_signature": "bad", "timestamp": "1", "nonce": "2"}
+        with self.assertRaises(ValueError):
+            self.adapter.echo(query)
+
+
+class WeComCallbackRouteTest(unittest.TestCase):
+    """走 Flask 路由，确认 XML 正文 + URL 签名能真的入库。"""
+
+    AES_KEY = WeComCryptoTest.AES_KEY
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig = {"DB_PATH": config.DB_PATH, "MODE": config.MODE, "WECOM": dict(config.WECOM)}
+        config.DB_PATH = os.path.join(self._tmp.name, "wecom-callback.db")
+        config.MODE = "real"
+        config.WECOM = dict(
+            config.WECOM,
+            token="tok",
+            corp_id="wwtestcorp",
+            encoding_aes_key=self.AES_KEY,
+            webhook_url="",
+        )
+        self.app = app_module.create_app()
+        self.client = self.app.test_client()
+        self.adapter = WeComAdapter()
+        self.client.post("/api/login", json={
+            "username": config.DEMO_USER,
+            "password": config.DEMO_PASSWORD,
+        })
+
+    def tearDown(self):
+        for key, value in self._orig.items():
+            setattr(config, key, value)
+        self._tmp.cleanup()
+
+    def _signed_query(self, encrypted):
+        timestamp, nonce = "1700000000", "112233"
+        raw = "".join(sorted(["tok", timestamp, nonce, encrypted]))
+        sig = hashlib.sha1(raw.encode("utf-8")).hexdigest()
+        return f"?msg_signature={sig}&timestamp={timestamp}&nonce={nonce}"
+
+    def test_post_encrypted_xml_creates_message(self):
+        xml_text = (
+            "<xml><ToUserName><![CDATA[wwtestcorp]]></ToUserName>"
+            "<FromUserName><![CDATA[zhangsan]]></FromUserName>"
+            "<CreateTime>1700000000</CreateTime>"
+            "<MsgType><![CDATA[text]]></MsgType>"
+            "<Content><![CDATA[加密回调也收到了]]></Content>"
+            "<MsgId>777001</MsgId><AgentID>1000002</AgentID></xml>"
+        )
+        encrypted = self.adapter.encrypt(xml_text)
+        body = f"<xml><ToUserName><![CDATA[wwtestcorp]]></ToUserName><Encrypt><![CDATA[{encrypted}]]></Encrypt><AgentID>1000002</AgentID></xml>"
+
+        response = self.client.post(
+            "/webhook/wecom" + self._signed_query(encrypted),
+            data=body.encode("utf-8"),
+            content_type="text/xml",
+        )
+        # 企业微信只认 200 + "success"，回 JSON 会被当成失败重推
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("success", response.get_data(as_text=True))
+
+        items = self.client.get("/api/messages?platform=wecom").get_json()["items"]
+        self.assertTrue(any(item["content"].get("text") == "加密回调也收到了" for item in items))
+
+    def test_post_rejects_tampered_signature(self):
+        encrypted = self.adapter.encrypt("<xml><Content>hi</Content></xml>")
+        body = f"<xml><Encrypt><![CDATA[{encrypted}]]></Encrypt></xml>"
+        response = self.client.post(
+            "/webhook/wecom?msg_signature=bad&timestamp=1&nonce=2",
+            data=body.encode("utf-8"),
+            content_type="text/xml",
+        )
+        self.assertEqual(400, response.status_code)
+
+    def test_get_echo_returns_plaintext(self):
+        echostr = self.adapter.encrypt("9876543210987654")
+        # 真实回调里 echostr 是 URL 编码过的（Base64 带 + / =），这里照做
+        query = urllib.parse.urlencode({
+            "msg_signature": hashlib.sha1(
+                "".join(sorted(["tok", "1700000000", "112233", echostr])).encode("utf-8")
+            ).hexdigest(),
+            "timestamp": "1700000000",
+            "nonce": "112233",
+            "echostr": echostr,
+        })
+        response = self.client.get("/webhook/wecom?" + query)
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("9876543210987654", response.get_data(as_text=True))
+
+    def test_get_not_allowed_for_feishu(self):
+        self.assertEqual(405, self.client.get("/webhook/feishu").status_code)
 
 
 if __name__ == "__main__":

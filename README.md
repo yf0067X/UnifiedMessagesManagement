@@ -103,4 +103,4 @@ python -m unittest discover -s .harness/scripts -p "test_*.py"
 - `contracts/`：可直接校验的消息 Schema、OpenAPI（含 SSE 事件契约）、DDL。
 - `.harness/execution-plan.json`：2026-11-13 重排后的当前执行计划。
 
-**Harness 任务仍是 0/33，但这不代表代码没跑起来。** `main` 上根目录已有一套可运行实现：105 个单测全绿（Windows 与 Ubuntu 22.04 都跑过），`scripts/acceptance_check.py` 的 73 项端到端检查全过，模拟模式闭环可演示，待办聚合已端到端打通，契约文件可用 `harness.py json/openapi` 校验。只是还没按 IM-01～IM-06 的边界逐个 `verify` 归档证据——那是流程账，不是功能账。G0 需要人工账号/连通证据，G1/G2 需按依赖逐步验证。实时状态以 `status` 命令为准。
+**Harness 任务仍是 0/33，但这不代表代码没跑起来。** `main` 上根目录已有一套可运行实现：117 个单测全绿（Windows 与 Ubuntu 22.04 都跑过），`scripts/acceptance_check.py` 的 73 项端到端检查全过，模拟模式闭环可演示，待办聚合已端到端打通，契约文件可用 `harness.py json/openapi` 校验。只是还没按 IM-01～IM-06 的边界逐个 `verify` 归档证据——那是流程账，不是功能账。G0 需要人工账号/连通证据，G1/G2 需按依赖逐步验证。实时状态以 `status` 命令为准。

@@ -5,27 +5,54 @@
     2. UMM_MODE=mock          → 假装发成功，用来演示闭环
     3. UMM_MODE=real          → 自建应用消息（corp_id + corp_secret 换 access_token）
 
-接收方向说明（这点必须讲清楚，别让人以为全通了）：
-企业微信官方回调是「GET 验证 + XML + AES 加密」，解密要用 EncodingAESKey 做
-AES-CBC，本仓库没引密码库，所以这条**还没实现**。现在能收的是：
-    - 模拟模式：mock_feed 造的标准事件；
-    - 真实模式：第三方转发/自建中转推过来的明文 JSON。
-收到的加密回调会明确报错进解析失败队列，不会假装成功。
-验签能做的部分已经做了：msg_signature = sha1(sort(token, timestamp, nonce, encrypt))，
-和官方文档一致，常量时间比较。
+接收方向支持两种：
+    - 官方回调（XML + AES）：WECOM_TOKEN + WECOM_ENCODING_AES_KEY 配齐后能解，
+      连保存回调地址时那个 echostr 校验也走同一套解密；
+    - 明文 JSON：第三方中转或自建中转发过来的扁平写法，直接按字段解析。
+
+企业微信官方加解密规则（与「加解密方案说明」一致）：
+    AESKey  = base64_decode(EncodingAESKey + "=")      # 43 位补一个 = 得到 32 字节
+    IV      = AESKey[:16]
+    明文     = PKCS#7 填充( 随机 16 字节 + 4 字节网络序消息长度 + 消息 + receiveid )
+    receiveid 自建应用填 CorpID
+验签规则：msg_signature = sha1(sort(token, timestamp, nonce, encrypt))，常量时间比较。
 """
 
+import base64
 import hashlib
 import hmac
 import json
+import os
+import struct
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 
 import config
 from adapters.base import PlatformAdapter
 from core.schema import make_message
+
+# 企业微信 XML 回调里的大小写字段 → 内部统一的小写下划线写法。
+# 官方文档里字段首字母大写（ToUserName / FromUserName / Encrypt…），
+# 和 JSON 明文那套字段名对不上，这里一次性拉平，后面只认一套。
+_XML_FIELDS = {
+    "tousername": "to_user",
+    "fromusername": "from_user",
+    "createtime": "create_time",
+    "msgtype": "msg_type",
+    "msgid": "msg_id",
+    "agentid": "agent_id",
+    "chatid": "chat_id",
+    "content": "content",
+    "mediaid": "media_id",
+    "filename": "file_name",
+    "picurl": "pic_url",
+    "event": "event",
+    "eventkey": "event_key",
+    "encrypt": "encrypt",
+}
 
 
 def _header(headers, name: str, default: str = "") -> str:
@@ -38,6 +65,24 @@ def _header(headers, name: str, default: str = "") -> str:
     return default
 
 
+def parse_xml(text: str) -> dict:
+    """把企业微信的 XML 回调拍平成 dict。
+
+    只认白名单字段，拍平后键名统一成小写下划线；不认识的字段丢掉，
+    免得把一堆没用的 XML 原样塞进消息体。
+    """
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as e:
+        raise ValueError(f"企业微信回调不是合法 XML：{e}") from e
+
+    data: dict[str, str] = {}
+    for node in root:
+        key = str(node.tag).lower()
+        data[_XML_FIELDS.get(key, key)] = (node.text or "").strip()
+    return data
+
+
 class WeComAdapter(PlatformAdapter):
     name = "wecom"
     display_name = "企业微信"
@@ -45,6 +90,83 @@ class WeComAdapter(PlatformAdapter):
     def __init__(self) -> None:
         self._token = ""
         self._token_expire_at = 0.0
+
+    # ------------------------------------------------------------ 加解密
+    @staticmethod
+    def _aes_key() -> bytes:
+        """EncodingAESKey 是 43 位 Base64（少了结尾的 =），补上再解出 32 字节。"""
+        key = (config.WECOM.get("encoding_aes_key") or "").strip()
+        if len(key) != 43:
+            raise ValueError("WECOM_ENCODING_AES_KEY 必须是 43 位，去企业微信后台复制完整值")
+        return base64.b64decode(key + "=", validate=True)
+
+    @staticmethod
+    def _cipher(key: bytes):
+        """按需导入密码库：没装 cryptography 时只有解密这条路走不通，其他功能照旧。"""
+        try:
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        except ImportError as e:  # pragma: no cover - 环境问题，不在单测覆盖范围
+            raise ValueError("缺少 cryptography，请先 pip install cryptography") from e
+        return Cipher(algorithms.AES(key), modes.CBC(key[:16]))
+
+    def decrypt(self, encrypted: str) -> str:
+        """解一条加密回调（或 echostr），返回 XML/明文文本。"""
+        key = self._aes_key()
+        try:
+            raw = base64.b64decode(encrypted, validate=True)
+        except Exception as e:
+            raise ValueError(f"密文不是合法 Base64：{e}") from e
+
+        cipher = self._cipher(key)
+        decryptor = cipher.decryptor()
+        padded = decryptor.update(raw) + decryptor.finalize()
+
+        # PKCS#7：企业微信用 32 字节块，最后一个字节就是填充长度
+        pad = padded[-1] if padded else 0
+        if pad < 1 or pad > 32 or padded[-pad:] != bytes([pad]) * pad:
+            raise ValueError("解密失败：PKCS#7 填充不合法，多半是 EncodingAESKey 填错了")
+        plain = padded[:-pad]
+
+        if len(plain) < 20:
+            raise ValueError("解密失败：明文长度不足")
+        msg_len = struct.unpack("!I", plain[16:20])[0]
+        message = plain[20:20 + msg_len].decode("utf-8", "replace")
+        receive_id = plain[20 + msg_len:].decode("utf-8", "replace")
+
+        # 配了 CorpID 就核对，防止别家企业的回调被转发进来
+        corp_id = config.WECOM.get("corp_id", "")
+        if corp_id and receive_id != corp_id:
+            raise ValueError(f"解密失败：receiveid={receive_id} 与配置的 CorpID 不一致")
+        return message
+
+    def encrypt(self, text: str, receive_id: str = "") -> str:
+        """加密一段明文。回 echostr 用不到它，但自测和单测要能造出真实密文。"""
+        key = self._aes_key()
+        body = text.encode("utf-8")
+        payload = (
+            os.urandom(16)
+            + struct.pack("!I", len(body))
+            + body
+            + (receive_id or config.WECOM.get("corp_id", "")).encode("utf-8")
+        )
+        pad = 32 - len(payload) % 32
+        payload += bytes([pad]) * pad
+
+        cipher = self._cipher(key)
+        encryptor = cipher.encryptor()
+        return base64.b64encode(encryptor.update(payload) + encryptor.finalize()).decode("ascii")
+
+    def echo(self, query: dict) -> str:
+        """处理「保存回调地址」时企业微信发来的 GET 校验，返回解密后的 echostr。"""
+        if not self.verify(query, {}):
+            raise ValueError("签名校验未通过")
+        echostr = str(query.get("echostr", ""))
+        if not echostr:
+            raise ValueError("缺少 echostr")
+        # 没配 EncodingAESKey 时说明用的是明文模式，原样返回即可
+        if not config.WECOM.get("encoding_aes_key"):
+            return echostr
+        return self.decrypt(echostr)
 
     # ------------------------------------------------------------ 验签
     def verify(self, payload: dict, headers: dict) -> bool:
@@ -80,35 +202,61 @@ class WeComAdapter(PlatformAdapter):
 
     # ------------------------------------------------------------ 解析
     def parse(self, payload: dict) -> dict:
-        """解析明文 JSON 事件。
+        """解析企业微信回调：官方加密 XML 先解密再拍平，明文 JSON 直接用。
 
-        企业微信官方回调是加密 XML，这里收到 encrypt 字段就直接报错，
-        让这条消息进解析失败队列等人工处理，而不是编一条假消息出来。
+        解密失败一律抛 ValueError，让这条消息进解析失败队列等人工处理，
+        绝不编一条假消息出来冒充收成功。
         """
-        if payload.get("encrypt"):
-            raise ValueError("企业微信加密回调尚未支持（需要 EncodingAESKey 做 AES 解密）")
+        encrypted = payload.get("encrypt") or payload.get("Encrypt")
+        if encrypted:
+            payload = parse_xml(self.decrypt(str(encrypted)))
 
         # 兼容两种写法：{msgid, from:{userid,name}, chatid, msgtype, text:{content}}
         # 以及第三方中转常用的扁平写法 {msg_id, sender_id, sender_name, chat_id, content}
         sender = payload.get("from") or {}
-        sender_id = sender.get("userid") or payload.get("sender_id") or "unknown"
-        sender_name = sender.get("name") or payload.get("sender_name") or "企业微信用户"
+        sender_id = (
+            sender.get("userid")
+            or payload.get("sender_id")
+            or payload.get("from_user")
+            or "unknown"
+        )
+        sender_name = (
+            sender.get("name")
+            or payload.get("sender_name")
+            or payload.get("from_user")
+            or "企业微信用户"
+        )
 
         conversation_id = payload.get("chatid") or payload.get("chat_id") or sender_id
         conversation_name = payload.get("chatname") or payload.get("chat_name") or conversation_id
 
-        msg_type = payload.get("msgtype") or payload.get("msg_type") or "text"
+        msg_type = (payload.get("msgtype") or payload.get("msg_type") or "text").lower()
         body = payload.get("text") or {}
+        if not isinstance(body, dict):
+            body = {}
+
+        # 官方 XML 里没有 MsgId 的事件（进入应用、菜单点击）用「事件+时间+发送人」凑幂等键，
+        # 否则同一秒里同一人连点两次会被判成重复
+        event_id = payload.get("msgid") or payload.get("msg_id") or ""
+        if not event_id and encrypted:
+            event_id = "evt-{}-{}-{}".format(
+                payload.get("event") or msg_type,
+                payload.get("create_time") or int(time.time()),
+                sender_id,
+            )
 
         if msg_type == "text":
-            text = body.get("content") or payload.get("content") or ""
-            content = {"text": text}
+            content = {"text": body.get("content") or payload.get("content") or ""}
         elif msg_type in ("file", "image"):
             content = {
                 "file_name": body.get("file_name") or payload.get("file_name") or "未命名文件",
                 "file_key": body.get("media_id") or payload.get("media_id", ""),
             }
             msg_type = "file"
+        elif msg_type == "event":
+            # 事件类回调也落成一条文本消息，至少不漏消息，人工能看见发生了什么
+            content = {"text": f"事件通知：{payload.get('event') or 'unknown'}"}
+            msg_type = "text"
         else:
             # 语音、视频、图文这类暂不支持的类型，落成文件占位，至少不漏消息
             content = {"file_name": f"{msg_type} 消息（暂不支持预览）"}
@@ -116,7 +264,7 @@ class WeComAdapter(PlatformAdapter):
 
         return make_message(
             platform=self.name,
-            event_id=payload.get("msgid") or payload.get("msg_id") or "",
+            event_id=event_id,
             conversation={"id": conversation_id, "name": conversation_name},
             sender={"id": sender_id, "name": sender_name},
             msg_type=msg_type,

@@ -323,6 +323,15 @@ def test_webhook(c):
     status, body = c.api("POST", "/webhook/wecom", {"msgid": "m1"})
     check("企业微信回调同样受未签名保护（403）", status == 403, f"status={status}")
 
+    # 企业微信保存回调地址时会先 GET 一次带 echostr 的校验，
+    # 这里只验路由存在且缺参数时是 400（不是 500），真正的解密在单测里用真密文覆盖。
+    status, body = c.api("GET", "/webhook/wecom")
+    check("企业微信 GET 校验口存在且缺参数回 400",
+          status == 400 and "echo failed" in (jget(body, "_raw") or ""), f"status={status}, body={body}")
+
+    status, body = c.api("GET", "/webhook/feishu")
+    check("非企业微信平台不走 GET 校验（405）", status == 405, f"status={status}")
+
     status, body = c.api("POST", "/webhook/weibo", {})
     check("未接入平台的回调不会被当成成功（mock 下先被未签名闸门拦）",
           status == 403 and "UMM_ALLOW_UNSIGNED_WEBHOOK" in (jget(body, "msg") or ""),
