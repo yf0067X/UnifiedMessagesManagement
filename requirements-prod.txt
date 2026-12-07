@@ -1,0 +1,9 @@
+# 生产环境依赖（Linux）。本地开发装 requirements.txt 就够。
+# gunicorn 在 Windows 上装得上但跑不了，所以单独放这里，避免 Windows 用户误装。
+
+-r requirements.txt
+
+# SSE 长连接需要多线程 worker：
+#   gunicorn -k gthread -w 1 --threads 8 -b 0.0.0.0:8000 app:create_app()
+# 千万不要用 sync worker，一个 SSE 连接就会把唯一的 worker 占死。
+gunicorn>=21.2.0

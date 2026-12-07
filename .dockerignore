@@ -1,12 +1,18 @@
 .git
 .gitignore
 .env
+.env.*
+!.env.example
 data
-__pycache__
-*.pyc
 *.db
 *.db-wal
 *.db-shm
+__pycache__
+*.pyc
+.pytest_cache
 preview.png
-server.*.log
+*.log
+# 本地虚拟环境体积几十 MB，绝不能打进镜像
+.venv
+venv
 docs/assets

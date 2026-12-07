@@ -7,17 +7,25 @@
 - 当前分支：`main`（已把 `origin/main` 的 harness + demo 合入本地工作，合并提交 `691fe05`）。
 - 代码位置：根目录（`app.py` / `core/` / `adapters/` / `web/` / `tests/`）是活跃实现；
   `demo/统一消息管理_初赛提交/` 只作为初赛提交快照保留，不再单独演进。
-- 实测基线（2026-12-07）：`python -m unittest discover -s tests` → **56 个用例全绿**；
-  `harness.py doctor` / `validate` / `pre-commit` 通过；任务状态仍是 0/33。
-- 本轮改动：mock 接口参数错误 500→400、模拟模式未签名回调默认 403、
-  解析失败队列上限、飞书验签常量时间比较、异常文案脱敏、
-  飞书/钉钉 token 失效即时刷新重发（NFR-02 后半）。
+- 实测基线（2026-12-07 晚）：`python -m unittest discover -s tests` → **84 个用例全绿**（Windows 与 Ubuntu 22.04 + Python 3.12.11 均跑过）；
+  `harness.py doctor` / `validate` / `pre-commit` 通过；`harness.py json contracts/message.schema.json` 与
+  `harness.py openapi contracts/openapi.json` 通过；任务状态仍是 0/33。
+- 本轮改动（两批）：
+  1. 审查报告整改：mock 接口参数错误 500→400、模拟模式未签名回调默认 403、
+     解析失败队列上限、飞书验签常量时间比较、异常文案脱敏、
+     飞书/钉钉 token 失效即时刷新重发（NFR-02 后半）。
+  2. 功能与契约：跨平台待办聚合（todos 表 + 3 个接口 + 右侧抽屉/徽标/SSE 联动）；
+     幂等键由 `event_id` 单列唯一改为 `(platform, event_id)` 并带老库自动迁移（ADR 0002）；
+     DS-01~DS-05 交付（`contracts/message.schema.json`、`openapi.json`、`schema.sql`，
+     `docs/design/` 架构/状态机/数据模型/界面 + 3 篇 ADR）；`docs/deployment.md` 干净 Linux 演练记录。
+- 已完成的落地大项：待办聚合（原 Should 级）、DS-01~DS-05 契约与 ADR、NFR-08 首次干净 Linux 部署演练
+  （Ubuntu 22.04 venv + gunicorn 实测；Docker 路径因云主机是嵌套容器、无 mount/unshare 权限未能实测）。
 - 唯一推荐下一动作：由真人以真实姓名批准 `PREP-01` / `PREP-02`（`PREP-03` 需真实收发截图），
-  再按依赖给 `RA-01`～`RA-04`、`DS-01`～`DS-05` 补 `verification` 并逐个 `verify`。
+  再按依赖给 `DS-01`～`DS-05`、`IM-*` 补 `verification` 并逐个 `verify`。
   在这之前直接 `verify IM-*` 一定失败，不是代码问题。
-- 未完成的大项：待办聚合（Should）、NFR-05 并发压测、NFR-08 纯净 Linux 部署演练两次、
-  DS-01～DS-05 契约与 ADR（SSE 取代 WebSocket 的决策要落文档）。
-- 风险：本机没有安装 Docker，`DP-01/DP-02` 无法在本轮验证；飞书接收仍受租户策略阻塞。
+- 仍未完成：NFR-05 并发压测、NFR-08 第二次部署演练（换环境复跑）、
+  Docker 镜像实际构建验证（需有容器特权或真机）。
+- 风险：本机与云主机都没有可用的 Docker 构建环境，`DP-01/DP-02` 仍无法实测；飞书接收仍受租户策略阻塞。
 - 禁止：把本轮代码改动表述为 G3/G4 门禁通过。
 
 ## 历史摘要
