@@ -41,14 +41,23 @@ UnifiedMessagesManagement/
 
 **只为企业微信真实接收开公网（日常用这条）：** `.\scripts\wecom_online.ps1` —— 一条命令起 IPv6 中继 + 隧道，打印该填到企微后台的回调地址，`-Status` 看通不通，`-Restart` 换地址后重开。企业微信没有钉钉那种长连接，真实回调必须有公网地址，所以每次开机/换网跑一次、后台粘贴一次即可。
 
-手动启动：
+本地手动启动（开发）：
 
 ```bash
 pip install -r requirements.txt
 python app.py
 ```
 
-**一键体检（改完代码想知道有没有跑坏）：** `.\scripts\verify_all.ps1` —— 单测 118 条、端到端 75 项、安全 28 项、企业微信加密回调 3 步，全在一个临时实例上跑，不碰你的演示库，最后给一句「全绿 / 哪一项没过」。
+生产部署（Linux 服务器 / 容器）用 gunicorn 线程 worker，不要直接跑开发服务器：
+
+```bash
+pip install -r requirements-prod.txt
+gunicorn -k gthread -w 1 --threads 8 -b 0.0.0.0:8000 --timeout 120 app:create_app()
+```
+
+服务器一键脚本见 `scripts/deploy_vps.sh`，容器入口见 `Dockerfile`。SSE 长连接必须用 gthread，sync worker 会被一条长连接占死。
+
+**一键体检（改完代码想知道有没有跑坏）：** `.\scripts\verify_all.ps1` —— 单测 130 条、端到端 75 项、安全 28 项、企业微信加密回调 3 步，全在一个临时实例上跑，不碰你的演示库，最后给一句「全绿 / 哪一项没过」。
 
 默认 `UMM_MODE=real`：钉钉长连接收消息、三个平台的群机器人真发消息。想跑纯模拟把 `.env` 里的 `UMM_MODE` 改回 `mock`，不需要任何平台凭证也能跑通「接收 → 展示 → 处理 → 回复 → 状态回流」；离线验收脚本（`verify_all.ps1`）自己会钉 mock，不受这一行影响。右上角「待办」打开跨平台待办抽屉。
 

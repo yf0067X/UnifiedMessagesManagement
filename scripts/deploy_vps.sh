@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # 把统一消息管理部署到一台公网 Linux 服务器（Ubuntu 20.04+ / Debian 11+）。
 #
-# 为什么不用 nginx + gunicorn：这个作品的访问量就是「自己点、评审点、企业微信偶尔回调」，
-# Flask 自带的 threaded 服务器足够，且 SSE 长连接不用额外配 proxy_buffering。
-# 少一层反向代理就少一类「502/504 不知道错在哪」的坑。
+# 为什么用 gunicorn(gthread) 而不是 Flask 自带服务器：自带服务器只适合本地开发，
+# 生产要用 WSGI 服务器。SSE 长连接必须用线程 worker（gthread），sync worker 会被一条
+# 长连接占死；访问量不大，所以只开 1 个 worker、8 条线程。这里不挂 nginx，少一层
+# 「502/504 不知道错在哪」的坑；要 https 再在前面挂 Caddy 自动签证书。
 #
 # 用法（在服务器上，root 执行，且当前目录是项目根目录）：
 #   sudo bash scripts/deploy_vps.sh                 # 默认装到 /opt/umm，监听 80
@@ -64,7 +65,8 @@ if [[ ! -x "$APP_DIR/.venv/bin/python" ]]; then
     python3 -m venv "$APP_DIR/.venv"
 fi
 "$APP_DIR/.venv/bin/pip" install -q --upgrade pip
-"$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
+# 生产依赖含 gunicorn（requirements-prod.txt 已 -r requirements.txt）
+"$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements-prod.txt"
 
 echo "[4/6] 准备配置"
 mkdir -p "$APP_DIR/data"
@@ -93,7 +95,7 @@ Environment=UMM_PORT=${PORT}
 Environment=UMM_OPEN_BROWSER=0
 # 80 端口属于特权端口，给这一个能力就够，不必整个服务用 root 跑
 AmbientCapabilities=CAP_NET_BIND_SERVICE
-ExecStart=${APP_DIR}/.venv/bin/python ${APP_DIR}/app.py
+ExecStart=${APP_DIR}/.venv/bin/gunicorn -k gthread -w 1 --threads 8 -b 0.0.0.0:${PORT} --timeout 120 app:create_app()
 Restart=always
 RestartSec=3
 StandardOutput=append:${APP_DIR}/data/service.log

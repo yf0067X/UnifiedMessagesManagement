@@ -152,7 +152,7 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-镜像基于 `python:3.12-slim`，内置 `HEALTHCHECK`（打 `/healthz`）。`data/` 通过 volume 挂到宿主机，容器重建不丢演示数据。演示时默认用 `python app.py` 起（会自动灌演示数据）；要换成 gunicorn，把 compose 里的 `command` 改成第二节那行，并把基础镜像的依赖换成 `requirements-prod.txt`。
+镜像基于 `python:3.12-slim`，内置 `HEALTHCHECK`（打 `/healthz`），装 `requirements-prod.txt`（含 gunicorn），默认用 gunicorn gthread 启动（见 `Dockerfile` CMD）。`data/` 通过 volume 挂到宿主机，容器重建不丢演示数据。注意：自动灌演示数据只在 `python app.py` 开发启动时发生；gunicorn 启动不会自动 seed，空库需要在页面用演示推送/种子接口补，或临时把 compose 的 `command` 覆盖为 `python app.py`。
 
 ### Docker 为什么这次没验成
 
