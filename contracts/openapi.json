@@ -6,21 +6,51 @@
     "description": "多平台连接器与统一消息管理。除 /api/login、/webhook/{platform}、/healthz 外，所有 /api/* 接口都要求先登录，未登录返回 401。接口实现见根目录 app.py。"
   },
   "servers": [
-    {"url": "http://127.0.0.1:8000", "description": "本地默认端口，可用 UMM_PORT 修改"}
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "本地默认端口，可用 UMM_PORT 修改"
+    }
   ],
   "tags": [
-    {"name": "auth", "description": "登录会话"},
-    {"name": "message", "description": "消息查询与状态推进"},
-    {"name": "todo", "description": "跨平台待办聚合"},
-    {"name": "mock", "description": "演示用模拟数据"},
-    {"name": "stream", "description": "实时推送"},
-    {"name": "webhook", "description": "平台回调入口"},
-    {"name": "ops", "description": "运维探针"}
+    {
+      "name": "auth",
+      "description": "登录会话"
+    },
+    {
+      "name": "message",
+      "description": "消息查询与状态推进"
+    },
+    {
+      "name": "todo",
+      "description": "跨平台待办聚合"
+    },
+    {
+      "name": "mock",
+      "description": "演示用模拟数据"
+    },
+    {
+      "name": "stream",
+      "description": "实时推送"
+    },
+    {
+      "name": "webhook",
+      "description": "平台回调入口"
+    },
+    {
+      "name": "ops",
+      "description": "运维探针"
+    },
+    {
+      "name": "conversation",
+      "description": "微信式会话：按联系人聚合、打开即已读、能接着聊"
+    }
   ],
   "paths": {
     "/api/login": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "登录",
         "requestBody": {
           "required": true,
@@ -28,10 +58,17 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["username", "password"],
+                "required": [
+                  "username",
+                  "password"
+                ],
                 "properties": {
-                  "username": {"type": "string"},
-                  "password": {"type": "string"}
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -40,63 +77,157 @@
         "responses": {
           "200": {
             "description": "登录成功",
-            "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}}}}
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/logout": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "退出登录",
         "responses": {
-          "200": {"description": "已退出", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}}}}},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "description": "已退出",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/": {
       "get": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "主页面",
         "description": "已登录返回工作台页面（首屏内嵌 boot JSON：overview/messages/todos）；未登录跳转登录页。",
         "responses": {
-          "200": {"description": "HTML 页面", "content": {"text/html": {"schema": {"type": "string"}}}},
-          "302": {"description": "未登录跳转到 /demo"}
+          "200": {
+            "description": "HTML 页面",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "未登录跳转到 /demo"
+          }
         }
       }
     },
     "/demo": {
       "get": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "登录页",
         "responses": {
-          "200": {"description": "HTML 登录页", "content": {"text/html": {"schema": {"type": "string"}}}}
+          "200": {
+            "description": "HTML 登录页",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     },
     "/api/overview": {
       "get": {
-        "tags": ["message"],
+        "tags": [
+          "message"
+        ],
         "summary": "总览：平台状态、统计、待办计数",
         "responses": {
           "200": {
             "description": "快照",
-            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Overview"}}}
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
           },
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/messages": {
       "get": {
-        "tags": ["message"],
+        "tags": [
+          "message"
+        ],
         "summary": "消息列表",
         "parameters": [
-          {"name": "platform", "in": "query", "schema": {"enum": ["feishu", "dingtalk", "wecom"]}},
-          {"name": "status", "in": "query", "schema": {"type": "string"}, "description": "按状态过滤，取值见 Message.status"},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 60}, "description": "非法值回退到 60，超出范围会被夹到 1~200"}
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "feishu",
+                "dingtalk",
+                "wecom"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "按状态过滤，取值见 Message.status"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 60
+            },
+            "description": "非法值回退到 60，超出范围会被夹到 1~200"
+          }
         ],
         "responses": {
           "200": {
@@ -105,24 +236,42 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["items", "count"],
+                  "required": [
+                    "items",
+                    "count"
+                  ],
                   "properties": {
-                    "items": {"type": "array", "items": {"$ref": "#/components/schemas/Message"}},
-                    "count": {"type": "integer"}
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Message"
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
                   }
                 }
               }
             }
           },
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/messages/{message_id}": {
       "get": {
-        "tags": ["message"],
+        "tags": [
+          "message"
+        ],
         "summary": "消息详情 + 流转记录 + 可流转目标",
-        "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MessageId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "详情",
@@ -130,65 +279,135 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["message", "traces", "next_states", "status_label"],
+                  "required": [
+                    "message",
+                    "traces",
+                    "next_states",
+                    "status_label"
+                  ],
                   "properties": {
-                    "message": {"$ref": "#/components/schemas/Message"},
-                    "traces": {"type": "array", "items": {"$ref": "#/components/schemas/Trace"}},
-                    "next_states": {"type": "array", "items": {"type": "string"}},
-                    "status_label": {"type": "string"}
+                    "message": {
+                      "$ref": "#/components/schemas/Message"
+                    },
+                    "traces": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Trace"
+                      }
+                    },
+                    "next_states": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status_label": {
+                      "type": "string"
+                    }
                   }
                 }
               }
             }
           },
-          "404": {"$ref": "#/components/responses/NotFound"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/messages/{message_id}/display": {
       "post": {
-        "tags": ["message"],
+        "tags": [
+          "message"
+        ],
         "summary": "标记为已展示（received/stored -> displayed）",
-        "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MessageId"
+          }
+        ],
         "responses": {
-          "200": {"$ref": "#/components/responses/MessageOk"},
-          "404": {"$ref": "#/components/responses/NotFound"},
-          "409": {"$ref": "#/components/responses/IllegalTransition"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "$ref": "#/components/responses/MessageOk"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IllegalTransition"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/messages/{message_id}/process": {
       "post": {
-        "tags": ["message"],
+        "tags": [
+          "message"
+        ],
         "summary": "标记为已处理（displayed -> processed）",
-        "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MessageId"
+          }
+        ],
         "responses": {
-          "200": {"$ref": "#/components/responses/MessageOk"},
-          "404": {"$ref": "#/components/responses/NotFound"},
-          "409": {"$ref": "#/components/responses/IllegalTransition"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "$ref": "#/components/responses/MessageOk"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IllegalTransition"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/messages/{message_id}/reply": {
       "post": {
-        "tags": ["message"],
+        "tags": [
+          "message"
+        ],
         "summary": "发送回复（processed -> replying -> replied/send_failed->dead）",
         "description": "成功后 result=replied 并带 platform_msg_id；重试耗尽后 result=dead，消息进入死信。",
-        "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MessageId"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["text"],
+                "required": [
+                  "text"
+                ],
                 "properties": {
-                  "text": {"type": "string", "minLength": 1},
-                  "simulate_failure": {"type": "boolean", "default": false, "description": "演示用：前两次发送故意失败、第三次成功，用来展示重试链路"},
-                  "simulate_dead": {"type": "boolean", "default": false, "description": "演示用：每一次发送都失败，把重试打满，消息最终进死信（dead）"}
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "simulate_failure": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "演示用：前两次发送故意失败、第三次成功，用来展示重试链路"
+                  },
+                  "simulate_dead": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "演示用：每一次发送都失败，把重试打满，消息最终进死信（dead）"
+                  }
                 }
               }
             }
@@ -201,47 +420,551 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["ok", "result", "message"],
+                  "required": [
+                    "ok",
+                    "result",
+                    "message"
+                  ],
                   "properties": {
-                    "ok": {"type": "boolean", "description": "result 为 replied 时 true"},
-                    "result": {"enum": ["replied", "dead"]},
-                    "message": {"$ref": "#/components/schemas/Message"},
-                    "platform_msg_id": {"type": ["string", "null"]},
-                    "error": {"type": "string"}
+                    "ok": {
+                      "type": "boolean",
+                      "description": "result 为 replied 时 true"
+                    },
+                    "result": {
+                      "enum": [
+                        "replied",
+                        "dead"
+                      ]
+                    },
+                    "message": {
+                      "$ref": "#/components/schemas/Message"
+                    },
+                    "platform_msg_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
                   }
                 }
               }
             }
           },
-          "400": {"$ref": "#/components/responses/BadRequest"},
-          "404": {"$ref": "#/components/responses/NotFound"},
-          "409": {"$ref": "#/components/responses/IllegalTransition"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IllegalTransition"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/messages/{message_id}/confirm": {
       "post": {
-        "tags": ["message"],
+        "tags": [
+          "message"
+        ],
         "summary": "确认回执（replied -> confirmed）",
-        "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MessageId"
+          }
+        ],
         "responses": {
-          "200": {"$ref": "#/components/responses/MessageOk"},
-          "404": {"$ref": "#/components/responses/NotFound"},
-          "409": {"$ref": "#/components/responses/IllegalTransition"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "$ref": "#/components/responses/MessageOk"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IllegalTransition"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/conversations": {
+      "get": {
+        "tags": [
+          "conversation"
+        ],
+        "summary": "会话列表（微信式收件箱）",
+        "description": "按 (platform, conversation_id) 聚合，一个联系人（或一个群）一条，按最后一条消息倒序。unread 是还没打开过的条数，pending 是还没回复的条数。",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "feishu",
+                "dingtalk",
+                "wecom"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200
+            },
+            "description": "非法值回退到 200，超出范围会被夹到 1~500"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "会话列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "count",
+                    "unread",
+                    "pending"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "platform:conversation_id"
+                          },
+                          "platform": {
+                            "type": "string"
+                          },
+                          "platform_label": {
+                            "type": "string"
+                          },
+                          "platform_color": {
+                            "type": "string"
+                          },
+                          "conversation_id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "单聊是对方名字，群聊是群名"
+                          },
+                          "is_group": {
+                            "type": "boolean"
+                          },
+                          "members": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "member_count": {
+                            "type": "integer"
+                          },
+                          "total": {
+                            "type": "integer"
+                          },
+                          "unread": {
+                            "type": "integer"
+                          },
+                          "pending": {
+                            "type": "integer"
+                          },
+                          "last_at": {
+                            "type": "string"
+                          },
+                          "preview": {
+                            "type": "string"
+                          },
+                          "preview_from": {
+                            "type": "string",
+                            "description": "「我」表示最后一句是我方发的"
+                          },
+                          "preview_kind": {
+                            "enum": [
+                              "in",
+                              "out"
+                            ]
+                          },
+                          "last_message": {
+                            "$ref": "#/components/schemas/Message"
+                          }
+                        }
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "unread": {
+                      "type": "integer"
+                    },
+                    "pending": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/conversations/thread": {
+      "get": {
+        "tags": [
+          "conversation"
+        ],
+        "summary": "一个会话的完整对话",
+        "description": "收到的（kind=in）和我方发出去的（kind=out）按时间排在一起，前端据此画左右气泡。",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "feishu",
+                "dingtalk",
+                "wecom"
+              ]
+            }
+          },
+          {
+            "name": "conversation_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "会话元信息 + 对话事件",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "conversation",
+                    "events"
+                  ],
+                  "properties": {
+                    "conversation": {
+                      "type": "object",
+                      "description": "同 /api/conversations 的单项结构"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "at"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "in",
+                              "out"
+                            ]
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "$ref": "#/components/schemas/Message"
+                          },
+                          "reply_count": {
+                            "type": "integer"
+                          },
+                          "reply": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "message_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "channel": {
+                                "type": "string"
+                              },
+                              "platform_msg_id": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/conversations/read": {
+      "post": {
+        "tags": [
+          "conversation"
+        ],
+        "summary": "打开会话，未读推进到已展示",
+        "description": "把该会话里 received/stored 的消息推进到 displayed，和微信点开聊天窗口红点消失是一回事。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "platform",
+                  "conversation_id"
+                ],
+                "properties": {
+                  "platform": {
+                    "enum": [
+                      "feishu",
+                      "dingtalk",
+                      "wecom"
+                    ]
+                  },
+                  "conversation_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已读结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "count"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/conversations/reply": {
+      "post": {
+        "tags": [
+          "conversation"
+        ],
+        "summary": "在会话里发一条消息",
+        "description": "有未回的入站消息（或显式传了 message_id）就挂上去走完整闭环，返回 mode=reply；都已经回过了就当「继续对话」直接发，返回 mode=followup。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "platform",
+                  "conversation_id",
+                  "text"
+                ],
+                "properties": {
+                  "platform": {
+                    "enum": [
+                      "feishu",
+                      "dingtalk",
+                      "wecom"
+                    ]
+                  },
+                  "conversation_id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message_id": {
+                    "type": "string",
+                    "description": "要回复的那条入站消息；省略则取会话里最新一条待回的"
+                  },
+                  "simulate_failure": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "simulate_dead": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "发送结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "mode",
+                    "result"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "enum": [
+                        "reply",
+                        "followup"
+                      ]
+                    },
+                    "result": {
+                      "enum": [
+                        "replied",
+                        "dead",
+                        "failed"
+                      ]
+                    },
+                    "channel": {
+                      "type": "string"
+                    },
+                    "platform_msg_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IllegalTransition"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/todos": {
       "get": {
-        "tags": ["todo"],
+        "tags": [
+          "todo"
+        ],
         "summary": "待办列表（跨平台聚合）",
         "description": "默认排序：未完成在前，再按截止日期升序，无截止日期的排后面。",
         "parameters": [
-          {"name": "platform", "in": "query", "schema": {"enum": ["feishu", "dingtalk", "wecom"]}},
-          {"name": "state", "in": "query", "schema": {"enum": ["open", "done"]}},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "非法值回退到 100，超出范围会被夹到 1~500"}
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "feishu",
+                "dingtalk",
+                "wecom"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "done"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            },
+            "description": "非法值回退到 100，超出范围会被夹到 1~500"
+          }
         ],
         "responses": {
           "200": {
@@ -250,26 +973,51 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["items", "count", "stats"],
+                  "required": [
+                    "items",
+                    "count",
+                    "stats"
+                  ],
                   "properties": {
-                    "items": {"type": "array", "items": {"$ref": "#/components/schemas/Todo"}},
-                    "count": {"type": "integer"},
-                    "stats": {"$ref": "#/components/schemas/TodoStats"}
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Todo"
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "stats": {
+                      "$ref": "#/components/schemas/TodoStats"
+                    }
                   }
                 }
               }
             }
           },
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/todos/{todo_id}/done": {
       "post": {
-        "tags": ["todo"],
+        "tags": [
+          "todo"
+        ],
         "summary": "把待办标记为完成（幂等）",
         "parameters": [
-          {"name": "todo_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "待办 ID，等于来源消息 ID"}
+          {
+            "name": "todo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "待办 ID，等于来源消息 ID"
+          }
         ],
         "responses": {
           "200": {
@@ -278,24 +1026,40 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["ok", "todo", "stats"],
+                  "required": [
+                    "ok",
+                    "todo",
+                    "stats"
+                  ],
                   "properties": {
-                    "ok": {"type": "boolean"},
-                    "todo": {"$ref": "#/components/schemas/Todo"},
-                    "stats": {"$ref": "#/components/schemas/TodoStats"}
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "todo": {
+                      "$ref": "#/components/schemas/Todo"
+                    },
+                    "stats": {
+                      "$ref": "#/components/schemas/TodoStats"
+                    }
                   }
                 }
               }
             }
           },
-          "404": {"$ref": "#/components/responses/NotFound"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/mock/push": {
       "post": {
-        "tags": ["mock"],
+        "tags": [
+          "mock"
+        ],
         "summary": "推一条模拟消息",
         "requestBody": {
           "required": false,
@@ -303,21 +1067,38 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {"platform": {"enum": ["feishu", "dingtalk", "wecom"], "default": "feishu"}}
+                "properties": {
+                  "platform": {
+                    "enum": [
+                      "feishu",
+                      "dingtalk",
+                      "wecom"
+                    ],
+                    "default": "feishu"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
-          "200": {"$ref": "#/components/responses/ReceiveOk"},
-          "400": {"$ref": "#/components/responses/BadPlatform"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "$ref": "#/components/responses/ReceiveOk"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadPlatform"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/mock/duplicate": {
       "post": {
-        "tags": ["mock"],
+        "tags": [
+          "mock"
+        ],
         "summary": "重投上一条同平台消息，用于演示幂等",
         "requestBody": {
           "required": false,
@@ -325,21 +1106,38 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {"platform": {"enum": ["feishu", "dingtalk", "wecom"], "default": "feishu"}}
+                "properties": {
+                  "platform": {
+                    "enum": [
+                      "feishu",
+                      "dingtalk",
+                      "wecom"
+                    ],
+                    "default": "feishu"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
-          "200": {"$ref": "#/components/responses/ReceiveOk"},
-          "400": {"$ref": "#/components/responses/BadPlatform"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "$ref": "#/components/responses/ReceiveOk"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadPlatform"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/mock/todo": {
       "post": {
-        "tags": ["mock"],
+        "tags": [
+          "mock"
+        ],
         "summary": "造一条待办消息",
         "requestBody": {
           "required": false,
@@ -348,23 +1146,41 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "platform": {"enum": ["feishu", "dingtalk", "wecom"], "default": "feishu"},
-                  "title": {"type": "string", "description": "留空则从内置标题池里挑一条"}
+                  "platform": {
+                    "enum": [
+                      "feishu",
+                      "dingtalk",
+                      "wecom"
+                    ],
+                    "default": "feishu"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "留空则从内置标题池里挑一条"
+                  }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": {"$ref": "#/components/responses/ReceiveOk"},
-          "400": {"$ref": "#/components/responses/BadPlatform"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "$ref": "#/components/responses/ReceiveOk"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadPlatform"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/mock/seed": {
       "post": {
-        "tags": ["mock"],
+        "tags": [
+          "mock"
+        ],
         "summary": "批量灌演示数据（每三条掺一条待办）",
         "requestBody": {
           "required": false,
@@ -373,7 +1189,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "count": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5}
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 5
+                  }
                 }
               }
             }
@@ -386,11 +1207,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["created"],
+                  "required": [
+                    "created"
+                  ],
                   "properties": {
                     "created": {
                       "type": "array",
-                      "items": {"type": "string"},
+                      "items": {
+                        "type": "string"
+                      },
                       "description": "实际入库的消息 ID；与既有事件重复时不会出现在这里"
                     }
                   }
@@ -398,46 +1223,98 @@
               }
             }
           },
-          "400": {"$ref": "#/components/responses/BadRequest"},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/reset": {
       "post": {
-        "tags": ["mock"],
+        "tags": [
+          "mock"
+        ],
         "summary": "清空消息、流转记录与待办（不删平台凭证）",
         "responses": {
-          "200": {"description": "已清空", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}}}}},
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "200": {
+            "description": "已清空",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/api/stream": {
       "get": {
-        "tags": ["stream"],
+        "tags": [
+          "stream"
+        ],
         "summary": "SSE 实时事件流",
         "description": "text/event-stream。每条事件是 `data: {json}\\n\\n`，15 秒无事件时发一行 `: keep-alive` 注释；浏览器断开后服务端自动退订。事件结构见 x-sse-events。",
         "responses": {
           "200": {
             "description": "事件流",
-            "content": {"text/event-stream": {"schema": {"type": "string"}}}
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
-          "401": {"$ref": "#/components/responses/Unauthorized"}
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/webhook/{platform}": {
       "post": {
-        "tags": ["webhook"],
+        "tags": [
+          "webhook"
+        ],
         "summary": "平台事件回调",
         "description": "飞书首次配置回调地址时会发 url_verification，此时原样回 challenge。模拟模式下未签名回调默认 403，需 UMM_ALLOW_UNSIGNED_WEBHOOK=1 才放行。",
         "parameters": [
-          {"name": "platform", "in": "path", "required": true, "schema": {"enum": ["feishu", "dingtalk", "wecom"]}}
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "feishu",
+                "dingtalk",
+                "wecom"
+              ]
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
         },
         "responses": {
           "200": {
@@ -447,22 +1324,48 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "code": {"type": "integer"},
-                    "msg": {"type": "string"},
-                    "challenge": {"type": "string"}
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "challenge": {
+                      "type": "string"
+                    }
                   }
                 }
               }
             }
           },
-          "400": {"description": "验签失败或事件结构不合法", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WebhookError"}}}},
-          "403": {"description": "模拟模式下未开匿名回调", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WebhookError"}}}}
+          "400": {
+            "description": "验签失败或事件结构不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "模拟模式下未开匿名回调",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookError"
+                }
+              }
+            }
+          }
         }
       }
     },
     "/healthz": {
       "get": {
-        "tags": ["ops"],
+        "tags": [
+          "ops"
+        ],
         "summary": "健康检查",
         "responses": {
           "200": {
@@ -471,17 +1374,40 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status", "mode", "time", "dingtalk_stream"],
+                  "required": [
+                    "status",
+                    "mode",
+                    "time",
+                    "dingtalk_stream"
+                  ],
                   "properties": {
-                    "status": {"const": "ok"},
-                    "mode": {"enum": ["mock", "real"]},
-                    "time": {"type": "string"},
+                    "status": {
+                      "const": "ok"
+                    },
+                    "mode": {
+                      "enum": [
+                        "mock",
+                        "real"
+                      ]
+                    },
+                    "time": {
+                      "type": "string"
+                    },
                     "dingtalk_stream": {
                       "type": "object",
                       "properties": {
-                        "enabled": {"type": "boolean"},
-                        "running": {"type": "boolean"},
-                        "missing": {"type": "array", "items": {"type": "string"}}
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "running": {
+                          "type": "boolean"
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
                       }
                     }
                   }
@@ -499,29 +1425,62 @@
         "name": "message_id",
         "in": "path",
         "required": true,
-        "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$"}
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
       }
     },
     "responses": {
       "Unauthorized": {
         "description": "未登录",
-        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       },
       "NotFound": {
         "description": "消息或待办不存在（文案固定为「…不存在或已被清理」，不暴露内部细节）",
-        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       },
       "IllegalTransition": {
         "description": "当前状态不允许该操作",
-        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       },
       "BadRequest": {
         "description": "参数或状态异常",
-        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       },
       "BadPlatform": {
         "description": "平台参数不合法（未接入或拼错）",
-        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WebhookError"}}}
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/WebhookError"
+            }
+          }
+        }
       },
       "MessageOk": {
         "description": "状态推进成功",
@@ -529,10 +1488,17 @@
           "application/json": {
             "schema": {
               "type": "object",
-              "required": ["ok", "message"],
+              "required": [
+                "ok",
+                "message"
+              ],
               "properties": {
-                "ok": {"type": "boolean"},
-                "message": {"$ref": "#/components/schemas/Message"}
+                "ok": {
+                  "type": "boolean"
+                },
+                "message": {
+                  "$ref": "#/components/schemas/Message"
+                }
               }
             }
           }
@@ -544,10 +1510,19 @@
           "application/json": {
             "schema": {
               "type": "object",
-              "required": ["result"],
+              "required": [
+                "result"
+              ],
               "properties": {
-                "result": {"enum": ["accepted", "duplicate"]},
-                "message": {"$ref": "#/components/schemas/Message"}
+                "result": {
+                  "enum": [
+                    "accepted",
+                    "duplicate"
+                  ]
+                },
+                "message": {
+                  "$ref": "#/components/schemas/Message"
+                }
               }
             }
           }
@@ -557,78 +1532,194 @@
     "schemas": {
       "Error": {
         "type": "object",
-        "required": ["ok"],
+        "required": [
+          "ok"
+        ],
         "properties": {
-          "ok": {"type": "boolean"},
-          "code": {"type": "string", "description": "NOT_FOUND / ILLEGAL_TRANSITION / BAD_PLATFORM / INTERNAL"},
-          "error": {"type": "string"}
+          "ok": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string",
+            "description": "NOT_FOUND / ILLEGAL_TRANSITION / BAD_PLATFORM / INTERNAL"
+          },
+          "error": {
+            "type": "string"
+          }
         }
       },
       "WebhookError": {
         "type": "object",
-        "required": ["code", "msg"],
+        "required": [
+          "code",
+          "msg"
+        ],
         "properties": {
-          "code": {"type": "integer", "const": -1},
-          "msg": {"type": "string"},
-          "stage": {"type": "string", "description": "verify / parse / store 等失败阶段"}
+          "code": {
+            "type": "integer",
+            "const": -1
+          },
+          "msg": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "description": "verify / parse / store 等失败阶段"
+          }
         }
       },
-      "Message": {"$ref": "message.schema.json"},
+      "Message": {
+        "$ref": "message.schema.json"
+      },
       "Todo": {
         "type": "object",
-        "required": ["id", "platform", "title", "state", "created_at"],
+        "required": [
+          "id",
+          "platform",
+          "title",
+          "state",
+          "created_at"
+        ],
         "properties": {
-          "id": {"type": "string", "description": "等于来源消息 ID"},
-          "message_id": {"type": "string"},
-          "platform": {"enum": ["feishu", "dingtalk", "wecom"]},
-          "platform_label": {"type": "string", "description": "接口附加的展示名，如「飞书」"},
-          "platform_color": {"type": "string"},
-          "event_id": {"type": "string"},
-          "title": {"type": "string"},
-          "detail": {"type": "string"},
-          "owner": {"type": "string"},
-          "due_at": {"type": ["string", "null"], "description": "YYYY-MM-DD，空表示不设截止"},
-          "state": {"enum": ["open", "done"]},
-          "state_label": {"type": "string"},
-          "overdue": {"type": "boolean", "description": "未完成且已过截止日期"},
-          "created_at": {"type": "string"},
-          "updated_at": {"type": "string"}
+          "id": {
+            "type": "string",
+            "description": "等于来源消息 ID"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "feishu",
+              "dingtalk",
+              "wecom"
+            ]
+          },
+          "platform_label": {
+            "type": "string",
+            "description": "接口附加的展示名，如「飞书」"
+          },
+          "platform_color": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "YYYY-MM-DD，空表示不设截止"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "done"
+            ]
+          },
+          "state_label": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "未完成且已过截止日期"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
         }
       },
       "TodoStats": {
         "type": "object",
-        "required": ["open", "done"],
+        "required": [
+          "open",
+          "done"
+        ],
         "properties": {
-          "open": {"type": "integer"},
-          "done": {"type": "integer"},
+          "open": {
+            "type": "integer"
+          },
+          "done": {
+            "type": "integer"
+          },
           "open_by_platform": {
             "type": "object",
-            "additionalProperties": {"type": "integer"}
+            "additionalProperties": {
+              "type": "integer"
+            }
           }
         }
       },
       "Trace": {
         "type": "object",
-        "required": ["action", "result", "at"],
+        "required": [
+          "action",
+          "result",
+          "at"
+        ],
         "properties": {
-          "message_id": {"type": "string"},
-          "action": {"type": "string", "description": "receive / verify / parse / store / send / todo_done 等"},
-          "result": {"type": "string"},
-          "detail": {"type": "string"},
-          "at": {"type": "string"}
+          "message_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "description": "receive / verify / parse / store / send / todo_done 等"
+          },
+          "result": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
         }
       },
       "Overview": {
         "type": "object",
-        "required": ["stats", "platforms", "todos"],
+        "required": [
+          "stats",
+          "platforms",
+          "todos"
+        ],
         "properties": {
           "stats": {
             "type": "object",
-            "required": ["total", "by_platform", "by_status"],
+            "required": [
+              "total",
+              "by_platform",
+              "by_status"
+            ],
             "properties": {
-              "total": {"type": "integer"},
-              "by_platform": {"type": "object", "additionalProperties": {"type": "integer"}},
-              "by_status": {"type": "object", "additionalProperties": {"type": "integer"}}
+              "total": {
+                "type": "integer"
+              },
+              "by_platform": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "by_status": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
             }
           },
           "platforms": {
@@ -636,15 +1727,27 @@
             "items": {
               "type": "object",
               "properties": {
-                "platform": {"type": "string"},
-                "label": {"type": "string"},
-                "color": {"type": "string"},
-                "connected": {"type": "boolean"},
-                "mode": {"type": "string"}
+                "platform": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "connected": {
+                  "type": "boolean"
+                },
+                "mode": {
+                  "type": "string"
+                }
               }
             }
           },
-          "todos": {"$ref": "#/components/schemas/TodoStats"}
+          "todos": {
+            "$ref": "#/components/schemas/TodoStats"
+          }
         }
       }
     }
@@ -654,23 +1757,61 @@
     "events": [
       {
         "type": "message",
-        "payload": {"payload": {"$ref": "#/components/schemas/Message"}},
+        "payload": {
+          "payload": {
+            "$ref": "#/components/schemas/Message"
+          }
+        },
         "description": "消息入库或状态变化，前端据此刷新列表与统计"
       },
       {
         "type": "todo",
-        "payload": {"payload": {"$ref": "#/components/schemas/Todo"}},
+        "payload": {
+          "payload": {
+            "$ref": "#/components/schemas/Todo"
+          }
+        },
         "description": "新待办入库，前端刷新待办列表与徽标"
       },
       {
         "type": "sent",
-        "payload": {"message_id": "string", "platform_msg_id": "string|null", "text": "string", "at": "string"},
+        "payload": {
+          "message_id": "string",
+          "platform_msg_id": "string|null",
+          "text": "string",
+          "at": "string"
+        },
         "description": "回复已被平台受理"
       },
       {
         "type": "confirmed",
-        "payload": {"message_id": "string", "at": "string"},
+        "payload": {
+          "message_id": "string",
+          "at": "string"
+        },
         "description": "回执已确认"
+      },
+      {
+        "type": "reply",
+        "payload": {
+          "message_id": "string",
+          "platform": "string",
+          "conversation_id": "string",
+          "at": "string"
+        },
+        "description": "会话里发出一条消息（含继续对话），前端刷新该会话气泡"
+      },
+      {
+        "type": "read",
+        "payload": {
+          "platform": "string",
+          "conversation_id": "string",
+          "ids": [
+            "string"
+          ],
+          "at": "string"
+        },
+        "description": "打开会话后未读被推进到已展示"
       }
     ],
     "notes": [

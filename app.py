@@ -25,7 +25,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 import config
 from adapters.dingtalk_stream import get_runner as get_stream_runner
 from adapters.wecom import parse_xml as parse_wecom_xml
-from core import bus, schema, service, state_machine, store
+from core import bus, service, state_machine, store
 
 
 # 后台线程只起一次：工厂可能被多次调用（测试、热重载），不能每次都再拉一条线程。
@@ -61,10 +61,7 @@ def create_app() -> Flask:
 
     def _decorate(item: dict) -> None:
         """给列表项补上界面要用的显示字段，一次改齐，别在每个接口里各写一遍。"""
-        item["summary"] = schema.summary(item)
-        item["status_label"] = config.STATUS_LABEL.get(item["status"], item["status"])
-        item["platform_label"] = config.PLATFORM_LABEL.get(item["platform"], item["platform"])
-        item["platform_color"] = config.PLATFORM_COLOR.get(item["platform"], "#888")
+        service.decorate_message(item)
 
     def _fail(e: Exception, action: str):
         """状态类接口的异常出口。
@@ -125,23 +122,21 @@ def create_app() -> Flask:
     # ------------------------------------------------------------ 页面
     @app.get("/")
     def index():
-        """首屏数据由服务端直接渲染进去，打开就有内容，不需要等前端再拉一遍。"""
+        """首屏数据由服务端直接渲染进去，打开就有内容，不需要等前端再拉一遍。
+
+        首屏给的是「会话列表 + 第一个会话的完整对话」，和微信打开就是最近聊天一样；
+        消息、详情都挂在这个会话里，前端不用再单独拉一次。
+        """
         boot = None
         if session.get("user"):
-            items = store.list_messages(limit=60)
-            for item in items:
-                _decorate(item)
+            conversations = service.list_conversations()
+            thread = None
+            if conversations:
+                first = conversations[0]
+                thread = service.conversation_thread(first["platform"], first["conversation_id"])
 
-            detail = None
-            if items:
-                detail = {
-                    "message": items[0],
-                    "traces": store.get_traces(items[0]["id"]),
-                    "status_label": config.STATUS_LABEL.get(items[0]["status"], items[0]["status"]),
-                    "next_states": state_machine.next_states(items[0]["status"]),
-                }
-
-            boot = {"messages": items, "overview": service.state_snapshot(), "detail": detail,
+            boot = {"conversations": conversations, "thread": thread,
+                    "overview": service.state_snapshot(),
                     "todos": service.list_todos(limit=50)}
 
         boot_json = json.dumps(boot, ensure_ascii=False).replace("</", "<\\/") if boot else "null"
@@ -185,6 +180,80 @@ def create_app() -> Flask:
             "next_states": state_machine.next_states(message["status"]),
             "status_label": config.STATUS_LABEL.get(message["status"], message["status"]),
         })
+
+    # ------------------------------------------------------------ 会话（微信式收件箱）
+    @app.get("/api/conversations")
+    @login_required
+    def api_conversations():
+        platform = request.args.get("platform") or None
+        try:
+            limit = int(request.args.get("limit", 200))
+        except (TypeError, ValueError):
+            limit = 200
+        limit = max(1, min(limit, 500))
+        items = service.list_conversations(platform=platform, limit=limit)
+        return jsonify({
+            "items": items,
+            "count": len(items),
+            "unread": sum(i["unread"] for i in items),
+            "pending": sum(i["pending"] for i in items),
+        })
+
+    @app.get("/api/conversations/thread")
+    @login_required
+    def api_conversation_thread():
+        platform = request.args.get("platform") or ""
+        conversation_id = request.args.get("conversation_id") or ""
+        if not platform or not conversation_id:
+            return jsonify({"error": "缺少 platform 或 conversation_id"}), 400
+        try:
+            return jsonify(service.conversation_thread(platform, conversation_id))
+        except KeyError:
+            return jsonify({"error": "会话不存在或已被清理"}), 404
+
+    @app.post("/api/conversations/read")
+    @login_required
+    def api_conversation_read():
+        data = request.get_json(silent=True) or {}
+        platform, conversation_id = data.get("platform"), data.get("conversation_id")
+        if not platform or not conversation_id:
+            return jsonify({"ok": False, "error": "缺少 platform 或 conversation_id"}), 400
+        try:
+            return jsonify({"ok": True, **service.mark_conversation_read(platform, conversation_id)})
+        except Exception as e:
+            return _fail(e, "标记会话已读")
+
+    @app.post("/api/conversations/reply")
+    @login_required
+    def api_conversation_reply():
+        """聊天窗口的发送按钮。
+
+        有未回的入站消息就挂上去走完整闭环，没有就当「继续对话」直接发，
+        像微信一样随时可以接着说一句。
+        """
+        data = request.get_json(silent=True) or {}
+        platform, conversation_id = data.get("platform"), data.get("conversation_id")
+        text = (data.get("text") or "").strip()
+        if not platform or not conversation_id:
+            return jsonify({"ok": False, "error": "缺少 platform 或 conversation_id"}), 400
+        if not text:
+            return jsonify({"ok": False, "error": "回复内容不能为空"}), 400
+        try:
+            result = service.send_in_conversation(
+                platform,
+                conversation_id,
+                text,
+                message_id=data.get("message_id") or None,
+                simulate_failure=bool(data.get("simulate_failure")),
+                simulate_dead=bool(data.get("simulate_dead")),
+            )
+            ok = result.get("result") == "replied"
+            body = {"ok": ok, **result}
+            if not ok:
+                body.setdefault("error", "发送失败")
+            return jsonify(body)
+        except Exception as e:
+            return _fail(e, "发送回复")
 
     # ------------------------------------------------------------ 待办聚合
     @app.get("/api/todos")
@@ -257,8 +326,16 @@ def create_app() -> Flask:
     @login_required
     def api_mock_push():
         data = request.get_json(silent=True) or {}
+        # 前端可以点名让「某位同事」发一条，用来演示一个收件人同时收到很多人的消息。
+        # 名字和内容都是外部输入，截断一下，别让超长串写进库、撑爆页面。
+        sender = str(data.get("sender") or "").strip()[:20]
+        text = str(data.get("text") or "").strip()[:1000]
         try:
-            return jsonify(service.receive_mock(data.get("platform")))
+            return jsonify(service.receive_mock(
+                data.get("platform"),
+                sender_name=sender or None,
+                text=text or None,
+            ))
         except service.ReceiveError as e:
             # 平台名写错（比如填了还没接入的 weibo）是参数问题，不是服务器故障
             return jsonify({"ok": False, "code": "BAD_PLATFORM", "stage": e.stage, "error": e.reason}), 400

@@ -285,17 +285,33 @@ class WeComAdapter(PlatformAdapter):
         # 这是「群里问、群里答」之外唯一能对准发信人的通道；群机器人只会
         # 把回复灌进它挂的那个群，谁问的都混在一起。
         from_user = (context or {}).get("from_user", "")
-        if (from_user and msg_type == "text"
-                and config.WECOM.get("corp_secret") and config.WECOM.get("agent_id")):
-            result = self._send_app_text(from_user, content.get("text", ""))
+        # 收件人优先用凭证里的发信人；老消息没存 from_user 时，应用回调的
+        # conversation_id 本身就是 userid，按它发同样落在对方会话里。
+        # 不加这个兜底，老消息的回复会跳过应用通道、掉进群机器人 Webhook，
+        # 结果是「私聊问的问题被答到群里」——比发失败更难被发现。
+        receiver = from_user or conversation_id
+
+        app_error = ""
+        if (receiver and msg_type == "text"
+                and config.WECOM.get("corp_secret") and config.WECOM.get("agent_id")
+                and config.MODE == "real"):
+            # 只在真实模式下走按人发送：模拟消息里的 userid 是编的，
+            # 拿去打真实接口除了白等一轮超时没有任何意义。
+            result = self._send_app_text(receiver, content.get("text", ""))
             if result.get("ok"):
                 return result
+            app_error = result.get("error", "")
 
         webhook = config.WECOM.get("webhook_url", "")
-        if webhook:
+        if webhook and not app_error:
             # 群机器人 Webhook 不需要 corp_id / secret，mock 模式下也照发，
             # 演示时消息真的会进企业微信群。
             return self._send_by_webhook(webhook, msg_type, content)
+
+        if app_error:
+            # 按人发过了、确实发不出去，就别再往群里兜底：
+            # 把私聊的回复灌进群，用户以为回给了对方，实际全场都看见。
+            return {"ok": False, "platform_msg_id": "", "error": app_error}
 
         if config.MODE == "mock":
             time.sleep(0.2)

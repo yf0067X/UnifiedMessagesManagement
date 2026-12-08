@@ -27,6 +27,25 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX IF NOT EXISTS idx_messages_created  ON messages(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_platform ON messages(platform);
+-- 聊天窗口按会话拉消息，这个联合索引正好覆盖
+CREATE INDEX IF NOT EXISTS idx_messages_conv     ON messages(platform, conversation_id, created_at);
+
+-- ---------------------------------------------------------------- 我方发出的消息
+-- 和 messages 分开存：入站消息有状态机、要原路回复；出站只是一句「我说过的话」，
+-- 不该参与未读、待处理这些统计。分开之后会话线程才能把两边按时间排在一起。
+CREATE TABLE IF NOT EXISTS replies (
+    id                TEXT PRIMARY KEY,
+    message_id        TEXT,                          -- 回的是哪条入站消息，主动发起时为空
+    platform          TEXT NOT NULL,
+    conversation_id   TEXT NOT NULL,
+    conversation_name TEXT,
+    text              TEXT NOT NULL,
+    channel           TEXT,                          -- app / single / session / webhook / mock
+    platform_msg_id   TEXT,
+    created_at        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_replies_conv ON replies(platform, conversation_id, created_at);
 
 -- ---------------------------------------------------------------- 流转记录
 -- 一条消息每次状态变化或关键动作都追加一行，只增不改，用于详情页时间线排障。

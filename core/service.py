@@ -38,6 +38,28 @@ class ReceiveError(Exception):
         self.reason = reason
 
 
+# 回复实际走了哪条通道，界面上直接给人看
+CHANNEL_LABEL = {
+    "session": "原会话",
+    "single": "机器人单聊",
+    "app": "应用会话",
+    "webhook": "群机器人",
+    "work_notice": "工作通知",
+    "mock": "模拟通道",
+}
+
+# 还能继续回复的状态。已发送/已确认/已归档/已忽略都不在里头。
+REPLYABLE_STATUS = {"received", "stored", "displayed", "processed", "send_failed"}
+
+
+def decorate_message(item: dict) -> None:
+    """补上界面要用的显示字段，列表、详情、会话线程共用一套。"""
+    item["summary"] = schema.summary(item)
+    item["status_label"] = config.STATUS_LABEL.get(item["status"], item["status"])
+    item["platform_label"] = config.PLATFORM_LABEL.get(item["platform"], item["platform"])
+    item["platform_color"] = config.PLATFORM_COLOR.get(item["platform"], "#888")
+
+
 def _emit(stage: str, status: str, message_id: str = "", detail: str = "") -> None:
     bus.publish({
         "type": "pipeline",
@@ -141,17 +163,23 @@ def receive(platform: str, payload: dict, headers: dict | None = None,
     return {"result": "accepted", "message_id": message["id"], "status": message["status"]}
 
 
-def receive_mock(platform: str | None = None) -> dict:
+def receive_mock(platform: str | None = None, sender_name: str | None = None,
+                 text: str | None = None) -> dict:
     """演示用：造一条模拟事件走完整接收流程。不指定平台就三个平台随机来一条。
 
     这条事件是本进程自己造的，不是平台 POST 进来的，所以走 trusted：一旦某个平台
     （比如企业微信）配了真实 Token，回调口就必须真验签，而模拟事件本来就没有签名，
     不标 trusted 的话「点一下模拟新消息」会直接失败。
+
+    sender_name 有值时按指定的人的来信造，返回里额外带上 conversation，
+    前端可以直接跳到他那个会话里——演示「很多人同时发消息」用。
     """
     platform = platform or random.choice(list(ADAPTERS))
     _require_adapter(platform)
-    payload = mock_feed.make_event(platform)
-    return receive(platform, payload, {}, preparsed=True, trusted=True)
+    payload = mock_feed.make_event(platform, sender_name=sender_name, text=text)
+    result = receive(platform, payload, {}, preparsed=True, trusted=True)
+    result["conversation"] = payload["conversation"]
+    return result
 
 
 def duplicate_demo(platform: str) -> dict:
@@ -241,13 +269,7 @@ def reply(message_id: str, text: str, simulate_failure: bool = False, simulate_d
         # 通道名写进流水线：演示时能直接看出这条回复是回到原会话了，
         # 还是降级走了群机器人——两者的业务含义不一样。
         channel = result.get("channel", "")
-        label = {
-            "session": "原会话",
-            "single": "机器人单聊",
-            "app": "应用会话",
-            "webhook": "群机器人",
-            "mock": "模拟通道",
-        }.get(channel, "")
+        label = CHANNEL_LABEL.get(channel, "")
 
         # 群机器人 Webhook 只回 errcode，不返回消息 ID；空着就别写「ID：」留个空尾巴
         if result.get("platform_msg_id"):
@@ -258,6 +280,9 @@ def reply(message_id: str, text: str, simulate_failure: bool = False, simulate_d
             note += f"，通道：{label}"
 
         updated = store.transition(message_id, "replied", note)
+        # 单独记一条出站消息：会话线程里「我说的话」靠它渲染，
+        # 入站消息的状态机不受影响，未读/待处理统计也不会被自己发的话污染。
+        _record_outbound(message, text, channel, result.get("platform_msg_id", ""))
         _emit("send", "ok", message_id, f"平台已受理（{label or '默认通道'}）")
         bus.publish({
             "type": "sent",
@@ -327,6 +352,229 @@ def confirm(message_id: str) -> dict:
     _emit("receipt", "ok", message_id, "回执到达")
     bus.publish({"type": "confirmed", "message_id": message_id, "at": now_iso()})
     return updated
+
+
+# ------------------------------------------------------------------ 会话（微信式收件箱）
+
+def _record_outbound(message: dict, text: str, channel: str, platform_msg_id: str) -> None:
+    """把一条发出去的话记进 replies 表。
+
+    落库失败只吞掉：平台那边已经收下了，这里只是留痕，
+    不该因为本地一条 INSERT 失败就给用户回一个「发送失败」。
+    """
+    try:
+        store.insert_reply({
+            "id": schema.new_id(),
+            "message_id": message.get("id"),
+            "platform": message["platform"],
+            "conversation_id": message["conversation"]["id"],
+            "conversation_name": message["conversation"].get("name", ""),
+            "text": text,
+            "channel": channel,
+            "platform_msg_id": platform_msg_id,
+            "created_at": now_iso(),
+        })
+    except Exception:
+        pass
+    bus.publish({
+        "type": "reply",
+        "message_id": message.get("id", ""),
+        "platform": message["platform"],
+        "conversation_id": message["conversation"]["id"],
+        "at": now_iso(),
+    })
+
+
+def list_conversations(platform: str | None = None, limit: int = 200) -> list[dict]:
+    """会话列表：一个联系人（或一个群）一条，按最后一条消息倒序。
+
+    微信的会话列表就是这个结构，左侧看到的是人和最后一句，不是一条条孤立的消息。
+    """
+    items = []
+    for row in store.list_conversations(platform=platform, limit=limit):
+        last = row["last_message"]
+        last_reply = row["last_reply"]
+        senders = row["senders"] or []
+
+        conv_name = (last["conversation"].get("name") if last else "") or row["conversation_id"]
+        first = senders[0] if senders else None
+        # 判断单聊还是群聊，不能只看「目前有几个人说过话」：
+        # 群里只有一个人发言时会被误判成单聊，等他同事一开口，会话名就从人名跳成群名。
+        # 这里按会话本身的特征判断：
+        #   企微应用 / 钉钉单聊里，会话 ID 或者会话名本身就等于对方；
+        #   群会话两者都对不上（群名是「运维值班」这种）。
+        is_direct = bool(first) and (
+            row["conversation_id"] == first["id"] or conv_name == first["name"]
+        )
+        is_group = not is_direct
+
+        # 单聊直接用人名，群聊用群名
+        name = first["name"] if (is_direct and first) else conv_name
+
+        preview_from, preview, preview_at, preview_kind = "", "还没有消息", row["last_at"] or "", "in"
+        if last:
+            decorate_message(last)
+            preview_from = last["sender"]["name"]
+            preview = last["summary"]
+            preview_at = last["created_at"]
+        if last_reply and last_reply["created_at"] >= preview_at:
+            preview_from = "我"
+            preview = last_reply["text"].replace("\n", " ")
+            preview_at = last_reply["created_at"]
+            preview_kind = "out"
+
+        items.append({
+            "key": f'{row["platform"]}:{row["conversation_id"]}',
+            "platform": row["platform"],
+            "platform_label": config.PLATFORM_LABEL.get(row["platform"], row["platform"]),
+            "platform_color": config.PLATFORM_COLOR.get(row["platform"], "#888"),
+            "conversation_id": row["conversation_id"],
+            "name": name,
+            "is_group": is_group,
+            "members": [s["name"] for s in senders],
+            "member_count": len(senders),
+            "total": row["total"],
+            "unread": row["unread"],
+            "pending": row["pending"],
+            "last_at": row["last_at"],
+            "preview": preview[:60],
+            "preview_from": preview_from,
+            "preview_kind": preview_kind,
+            "last_message": last,
+        })
+    return items
+
+
+def conversation_thread(platform: str, conversation_id: str, limit: int = 200) -> dict:
+    """一个会话的完整对话：收到的和发出去的按时间排在一起。
+
+    返回的 events 里 kind=in 是对方说的话、kind=out 是我方发出去的，
+    前端按这个直接画左右气泡。
+    """
+    meta = next(
+        (c for c in list_conversations(platform=platform, limit=500)
+         if c["conversation_id"] == conversation_id),
+        None,
+    )
+    if meta is None:
+        raise KeyError(f"会话 {conversation_id} 不存在")
+
+    messages = store.list_messages(
+        platform=platform, conversation_id=conversation_id, limit=limit, ascending=True,
+    )
+    replies = store.list_replies(platform, conversation_id, limit=limit)
+
+    answered = {}
+    for reply in replies:
+        if reply["message_id"]:
+            answered[reply["message_id"]] = answered.get(reply["message_id"], 0) + 1
+
+    events = []
+    for m in messages:
+        decorate_message(m)
+        events.append({
+            "kind": "in",
+            "at": m["created_at"],
+            "message": m,
+            "reply_count": answered.get(m["id"], 0),
+        })
+    for r in replies:
+        events.append({"kind": "out", "at": r["created_at"], "reply": r})
+
+    # 同一秒里先收到再发出：入站排在前面，顺序才符合直觉
+    events.sort(key=lambda e: (e["at"], 0 if e["kind"] == "in" else 1))
+    return {"conversation": meta, "events": events}
+
+
+def mark_conversation_read(platform: str, conversation_id: str) -> dict:
+    """打开会话就相当于点开了聊天窗口，未读的推进到已展示。"""
+    pending = [
+        m for m in store.list_messages(platform=platform, conversation_id=conversation_id, limit=200)
+        if m["status"] in ("received", "stored")
+    ]
+    changed = []
+    for message in pending:
+        try:
+            store.transition(message["id"], "displayed", "打开会话，视为已展示")
+            changed.append(message["id"])
+        except Exception:
+            continue
+    if changed:
+        bus.publish({
+            "type": "read",
+            "platform": platform,
+            "conversation_id": conversation_id,
+            "ids": changed,
+            "at": now_iso(),
+        })
+    return {"count": len(changed), "ids": changed}
+
+
+def send_followup(platform: str, conversation_id: str, text: str) -> dict:
+    """在一个已有会话里主动再说一句（微信里随时可以接着聊）。
+
+    这条不挂在任何入站消息上，所以不动状态机，只往 replies 记一笔。
+    原路返回的凭证沿用这个会话里最近一条带凭证的消息：
+    企微是 FromUserName，钉钉是 sessionWebhook（过期会自动降级到单聊）。
+    """
+    adapter = _require_adapter(platform)
+    history = store.list_messages(platform=platform, conversation_id=conversation_id, limit=20)
+    if not history:
+        raise KeyError(f"会话 {conversation_id} 不存在")
+
+    base = next((m for m in history if m.get("reply_context")), history[0])
+    pseudo = {
+        "id": base["id"],
+        "platform": platform,
+        "conversation": {"id": conversation_id, "name": base["conversation"].get("name", "")},
+        "reply_context": base.get("reply_context") or {},
+    }
+
+    _emit("send", "start", base["id"], f"继续对话：发往{config.PLATFORM_LABEL.get(platform, platform)}")
+    result = _send_with_retry(adapter, pseudo, text, False, False)
+    if not result["ok"]:
+        _emit("send", "fail", base["id"], result.get("error", "发送失败"))
+        return {"result": "failed", "error": result.get("error") or "发送失败"}
+
+    _record_outbound(pseudo, text, result.get("channel", ""), result.get("platform_msg_id", ""))
+    label = CHANNEL_LABEL.get(result.get("channel", ""), "")
+    _emit("send", "ok", base["id"], f"平台已受理（{label or '默认通道'}）")
+    return {
+        "result": "replied",
+        "channel": result.get("channel", ""),
+        "platform_msg_id": result.get("platform_msg_id", ""),
+    }
+
+
+def send_in_conversation(platform: str, conversation_id: str, text: str,
+                         message_id: str | None = None,
+                         simulate_failure: bool = False,
+                         simulate_dead: bool = False) -> dict:
+    """聊天窗口的发送入口：能挂到某条未回的消息上就挂，挂不上就当继续对话。
+
+    为什么不一律走 followup：入站消息的状态机（已展示 → 已处理 → 回复中 → 已发送）
+    是这道题的核心闭环，正常回复必须把它走完，只有「已经回过了、还想再说一句」
+    才走纯出站的 followup。
+    """
+    target = None
+    if message_id:
+        message = store.get_message(message_id)
+        if (message and message["platform"] == platform
+                and message["conversation"]["id"] == conversation_id
+                and message["status"] in REPLYABLE_STATUS):
+            target = message
+
+    if target is None:
+        for message in store.list_messages(
+                platform=platform, conversation_id=conversation_id, limit=50):
+            if message["status"] in REPLYABLE_STATUS:
+                target = message
+                break
+
+    if target is not None:
+        return {"mode": "reply", **reply(target["id"], text, simulate_failure, simulate_dead)}
+
+    return {"mode": "followup", **send_followup(platform, conversation_id, text)}
 
 
 # ------------------------------------------------------------------ 演示辅助

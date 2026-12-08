@@ -1,5 +1,11 @@
 /* 前端逻辑。
-   数据流很直接：REST 拿列表和详情，SSE 收实时事件，收到就重画对应面板。 */
+
+   界面按「会话」组织，和微信一致：
+     左栏 = 会话列表（一个联系人/一个群一条，带未读和待回复角标）
+     中栏 = 聊天窗口（对方在左、我在右的气泡，底部输入框）
+     右栏 = 选中那条消息的闭环流水线、统计和流转记录
+
+   数据流：REST 拿会话与线程，SSE 收到事件就重画对应面板。 */
 
 const STAGES = [
   { key: 'verify', name: '验签', note: '校验平台签名，拦掉伪造回调' },
@@ -15,12 +21,23 @@ const STAGES = [
 
 const STATUS_ORDER = ['received', 'stored', 'displayed', 'processed', 'replying', 'replied', 'confirmed'];
 
+// 还能继续回复的状态，和后端 core/service.py 里的 REPLYABLE_STATUS 保持一致
+const REPLYABLE = ['received', 'stored', 'displayed', 'processed', 'send_failed'];
+
+const CHANNEL_LABEL = {
+  session: '原会话', single: '机器人单聊', app: '应用会话',
+  webhook: '群机器人', work_notice: '工作通知', mock: '模拟通道',
+};
+
 const state = {
-  messages: [],
+  conversations: [],
+  activeKey: null,
+  thread: null,
   selectedId: null,
   detail: null,
-  filter: '',
+  platformFilter: '',
   statusFilter: '',
+  search: '',
   logCount: 0,
   overview: null,
   todos: [],
@@ -81,10 +98,10 @@ $('login-form').addEventListener('submit', async (e) => {
 
 async function boot() {
   await loadOverview();
-  await loadMessages();
+  await loadConversations();
   await loadTodos().catch(() => {});
-  if (state.messages.length && !state.selectedId) {
-    selectMessage(state.messages[0].id);
+  if (!state.activeKey && state.conversations.length) {
+    await openConversation(state.conversations[0].key);
   }
   connectStream();
 }
@@ -97,154 +114,397 @@ async function loadOverview() {
   } catch (e) { /* 未登录时会在 api 里跳登录 */ }
 }
 
-async function loadMessages() {
+/* ---------------------------------------------------------------- 会话 */
+
+const keyOf = (platform, conversationId) => `${platform}:${conversationId}`;
+
+function activeConv() {
+  return state.conversations.find((c) => c.key === state.activeKey) || null;
+}
+
+async function loadConversations() {
   const params = new URLSearchParams();
-  if (state.filter) params.set('platform', state.filter);
-  if (state.statusFilter) params.set('status', state.statusFilter);
+  if (state.platformFilter) params.set('platform', state.platformFilter);
   const query = params.toString();
-  const data = await api(query ? `/api/messages?${query}` : '/api/messages');
-  state.messages = data.items;
-  renderList();
+  const data = await api(query ? `/api/conversations?${query}` : '/api/conversations');
+  state.conversations = data.items;
+  renderConversations();
 }
 
-/* ---------------------------------------------------------------- 渲染：平台 */
+async function loadThread(options = {}) {
+  const conv = activeConv();
+  if (!conv) {
+    state.thread = null;
+    renderThread();
+    return;
+  }
 
-function renderPlatforms() {
-  const box = $('platform-chips');
-  if (!state.overview) return;
+  const params = new URLSearchParams({
+    platform: conv.platform,
+    conversation_id: conv.conversation_id,
+  });
+  const data = await api(`/api/conversations/thread?${params}`);
+  state.thread = data;
 
-  box.innerHTML = state.overview.platforms.map((p) => `
-    <div class="platform-chip">
-      <span class="platform-dot" style="background:${p.color}"></span>
-      ${p.label}
-    </div>
-  `).join('');
+  // 同步一下会话头（成员、总数可能刚变过）
+  const fresh = data.conversation;
+  if (fresh) {
+    const idx = state.conversations.findIndex((c) => c.key === state.activeKey);
+    if (idx >= 0) state.conversations[idx] = { ...state.conversations[idx], ...fresh };
+  }
 
-  $('mode-badge').textContent = state.overview.mode === 'real' ? '真实模式' : '模拟模式';
+  renderChatHead();
+  renderThread({ keepScroll: options.keepScroll });
+
+  // 默认选中最后一条还没回的入站消息，没有就选最后一条入站
+  if (!state.selectedId || !threadHasMessage(state.selectedId)) {
+    const fallback = defaultSelectedId();
+    if (fallback) await selectMessage(fallback);
+    else { state.detail = null; renderDetail(); renderPipeline(); renderTimeline(); }
+  }
+  renderComposer();
 }
 
-/* ---------------------------------------------------------------- 渲染：列表 */
+function threadHasMessage(id) {
+  if (!state.thread) return false;
+  return state.thread.events.some((e) => e.kind === 'in' && e.message.id === id);
+}
 
-function renderList() {
-  const box = $('message-list');
+function defaultSelectedId() {
+  if (!state.thread) return null;
+  const inbound = state.thread.events.filter((e) => e.kind === 'in');
+  const replyable = [...inbound].reverse().find((e) => REPLYABLE.includes(e.message.status));
+  const pick = replyable || inbound[inbound.length - 1];
+  return pick ? pick.message.id : null;
+}
 
-  if (!state.messages.length) {
-    const filtered = state.filter || state.statusFilter;
+async function openConversation(key, options = {}) {
+  if (!key) return;
+  const changed = state.activeKey !== key;
+  state.activeKey = key;
+
+  const conv = activeConv();
+  renderConversations();
+  renderChatHead();
+  renderComposer();
+
+  if (changed) {
+    state.selectedId = null;
+    state.detail = null;
+    renderDetail();
+    renderPipeline();
+    renderTimeline();
+
+    // 点开会话就等于点开聊天窗口：未读推进到已展示，红点消失
+    if (conv && conv.unread > 0 && !options.skipRead) {
+      api('/api/conversations/read', {
+        method: 'POST',
+        body: JSON.stringify({ platform: conv.platform, conversation_id: conv.conversation_id }),
+      }).then(() => loadConversations()).catch(() => {});
+    }
+  }
+
+  await loadThread();
+}
+
+/* ---------------------------------------------------------------- 渲染：会话列表 */
+
+function renderConversations() {
+  const box = $('conversation-list');
+  const list = filteredConversations();
+
+  const unread = state.conversations.reduce((sum, c) => sum + (c.unread || 0), 0);
+  const badge = $('unread-total');
+  badge.textContent = unread;
+  badge.classList.toggle('hidden', unread === 0);
+
+  if (!list.length) {
+    const filtered = state.platformFilter || state.statusFilter || state.search;
     box.innerHTML = filtered
-      ? '<div class="empty">当前筛选下没有消息，换个条件试试</div>'
+      ? '<div class="empty">当前筛选下没有会话，换个条件试试</div>'
       : '<div class="empty">还没有消息，点右上角「模拟新消息」</div>';
     return;
   }
 
-  box.innerHTML = state.messages.map((m) => {
-    const active = m.id === state.selectedId ? 'active' : '';
-    const initial = m.sender.name.slice(0, 1);
+  box.innerHTML = list.map((c) => {
+    const active = c.key === state.activeKey ? 'active' : '';
+    const initial = (c.name || '?').slice(0, 1);
+    const badges = [];
+    if (c.unread) badges.push(`<span class="conv-badge unread">${c.unread > 99 ? '99+' : c.unread}</span>`);
+    if (c.pending) badges.push(`<span class="conv-badge pending" title="还在等你回复">待回 ${c.pending}</span>`);
+
     return `
-      <div class="message-card ${active}" data-id="${m.id}">
-        <div class="card-top">
-          <div class="card-avatar" style="background:${m.platform_color}">${initial}</div>
-          <span class="card-sender">${escapeHtml(m.sender.name)}</span>
-          <span class="card-conv">${escapeHtml(m.conversation.name)}</span>
-          <span class="card-time">${m.created_at.slice(11, 16)}</span>
+      <div class="conv-item ${active}" data-key="${escapeHtml(c.key)}">
+        <div class="conv-avatar" style="background:${c.platform_color}">
+          ${escapeHtml(initial)}
+          <span class="conv-dot" style="background:${c.platform_color}" title="${escapeHtml(c.platform_label)}"></span>
         </div>
-        <div class="card-text">${escapeHtml(m.summary)}</div>
-        <div class="card-foot">
-          <span class="platform-tag" style="background:${m.platform_color}">${m.platform_label}</span>
-          <span class="status-tag s-${m.status}">${m.status_label}</span>
+        <div class="conv-main">
+          <div class="conv-line">
+            <span class="conv-name">${escapeHtml(c.name)}${c.is_group ? '<span class="conv-group-tag">群</span>' : ''}</span>
+            <span class="conv-time">${friendlyTime(c.last_at)}</span>
+          </div>
+          <div class="conv-line">
+            <span class="conv-preview">${c.preview_kind === 'out' ? '<i>我：</i>' : (c.is_group && c.preview_from ? `<i>${escapeHtml(c.preview_from)}：</i>` : '')}${escapeHtml(c.preview)}</span>
+            <span class="conv-badges">${badges.join('')}</span>
+          </div>
         </div>
       </div>
     `;
   }).join('');
 
-  box.querySelectorAll('.message-card').forEach((card) => {
-    card.addEventListener('click', () => selectMessage(card.dataset.id));
+  box.querySelectorAll('.conv-item').forEach((item) => {
+    item.addEventListener('click', () => openConversation(item.dataset.key));
   });
+}
+
+function filteredConversations() {
+  let list = state.conversations;
+  if (state.platformFilter) list = list.filter((c) => c.platform === state.platformFilter);
+  if (state.statusFilter === 'unread') list = list.filter((c) => c.unread > 0);
+  else if (state.statusFilter === 'pending') list = list.filter((c) => c.pending > 0);
+  else if (state.statusFilter) list = list.filter((c) => c.pending > 0 || c.unread > 0);
+  if (state.search) {
+    const q = state.search.toLowerCase();
+    list = list.filter((c) => (c.name || '').toLowerCase().includes(q)
+      || (c.preview || '').toLowerCase().includes(q));
+  }
+  return list;
+}
+
+/* ---------------------------------------------------------------- 渲染：会话头 */
+
+function renderChatHead() {
+  const conv = activeConv();
+  const avatar = $('chat-avatar');
+  const platformTag = $('chat-platform');
+
+  if (!conv) {
+    avatar.textContent = '?';
+    avatar.style.background = '#c7cedb';
+    $('chat-title').textContent = '选择一个会话';
+    $('chat-sub').textContent = '左边是按联系人收拢的会话，点开就能接着聊';
+    platformTag.classList.add('hidden');
+    $('chat-status').textContent = '';
+    return;
+  }
+
+  avatar.textContent = (conv.name || '?').slice(0, 1);
+  avatar.style.background = conv.platform_color;
+  $('chat-title').textContent = conv.name;
+  const kind = conv.is_group
+    ? (conv.member_count > 1 ? `群聊 · ${conv.member_count} 人` : '群聊')
+    : '单聊';
+  $('chat-sub').textContent = `${conv.platform_label} · ${kind} · 共 ${conv.total} 条消息`;
+  platformTag.textContent = conv.platform_label;
+  platformTag.style.background = conv.platform_color;
+  platformTag.classList.remove('hidden');
+}
+
+/* ---------------------------------------------------------------- 渲染：聊天线程 */
+
+function renderThread(options = {}) {
+  const box = $('thread');
+  const conv = activeConv();
+
+  if (!conv || !state.thread || !state.thread.events.length) {
+    box.innerHTML = '<div class="empty tall">选一个会话，这里会按时间显示和他的全部往来</div>';
+    return;
+  }
+
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  let lastDay = '';
+  const parts = [];
+
+  state.thread.events.forEach((evt) => {
+    const day = (evt.at || '').slice(0, 10);
+    if (day && day !== lastDay) {
+      parts.push(`<div class="thread-day"><span>${dayLabel(day)}</span></div>`);
+      lastDay = day;
+    }
+
+    if (evt.kind === 'in') {
+      const m = evt.message;
+      const active = m.id === state.selectedId ? 'active' : '';
+      const body = m.msg_type === 'text'
+        ? escapeHtml(m.content.text || '')
+        : `<span class="bubble-file">[文件] ${escapeHtml(m.content.file_name || '未命名文件')}</span>`;
+      parts.push(`
+        <div class="bubble-row in" data-id="${m.id}">
+          <div class="bubble-avatar" style="background:${m.platform_color}">${escapeHtml(m.sender.name.slice(0, 1))}</div>
+          <div class="bubble-col">
+            ${conv.is_group ? `<div class="bubble-name">${escapeHtml(m.sender.name)}</div>` : ''}
+            <div class="bubble in ${active}">${body}</div>
+            <div class="bubble-meta">
+              <span class="status-tag s-${m.status}">${m.status_label}</span>
+              ${evt.reply_count ? `<span class="bubble-replied">已回复 ${evt.reply_count}</span>` : ''}
+              <span class="bubble-time">${shortTime(m.created_at)}</span>
+            </div>
+          </div>
+        </div>
+      `);
+    } else {
+      const r = evt.reply;
+      parts.push(`
+        <div class="bubble-row out" ${r.message_id ? `data-id="${r.message_id}"` : ''}>
+          <div class="bubble-col">
+            <div class="bubble out">${escapeHtml(r.text)}</div>
+            <div class="bubble-meta right">
+              <span class="bubble-time">${shortTime(r.created_at)}${r.channel ? ' · ' + (CHANNEL_LABEL[r.channel] || r.channel) : ''}</span>
+            </div>
+          </div>
+          <div class="bubble-avatar me">我</div>
+        </div>
+      `);
+    }
+  });
+
+  box.innerHTML = parts.join('');
+  box.querySelectorAll('.bubble-row').forEach((row) => {
+    if (!row.dataset.id) return;
+    row.addEventListener('click', () => selectMessage(row.dataset.id));
+  });
+
+  if (!options.keepScroll || atBottom) box.scrollTop = box.scrollHeight;
 }
 
 /* ---------------------------------------------------------------- 选中与详情 */
 
 async function selectMessage(id) {
+  if (!id) return;
   state.selectedId = id;
-  renderList();
+  renderThread({ keepScroll: true });
+  renderComposer();
 
-  const data = await api(`/api/messages/${id}`);
+  try {
+    const data = await api(`/api/messages/${id}`);
+    state.detail = data;
+    renderDetail();
+    renderPipeline();
+    renderTimeline();
+  } catch (err) {
+    console.warn(err);
+  }
+}
+
+async function refreshDetail() {
+  if (!state.selectedId) return;
+  const data = await api(`/api/messages/${state.selectedId}`);
   state.detail = data;
   renderDetail();
   renderPipeline();
   renderTimeline();
-
-  // 还没展示过的消息，自动推进到 displayed，闭环流程才完整
-  if (data.message.status === 'stored') {
-    try {
-      await api(`/api/messages/${id}/display`, { method: 'POST' });
-      const fresh = await api(`/api/messages/${id}`);
-      state.detail = fresh;
-      renderDetail();
-      renderPipeline();
-      renderTimeline();
-    } catch (e) { /* 忽略，保持当前状态 */ }
-    await loadMessages();
-    await loadOverview();
-  }
 }
 
 function renderDetail() {
-  if (!state.detail) return;
+  const box = $('detail-body');
+  const statusBox = $('detail-status');
+
+  if (!state.detail) {
+    box.innerHTML = '<div class="empty">在中间点一条消息，这里显示它的来源和处理状态</div>';
+    statusBox.textContent = '';
+    return;
+  }
+
   const m = state.detail.message;
-  const color = m.platform_color || '#888';
+  statusBox.innerHTML = `<span class="status-tag s-${m.status}">${state.detail.status_label}</span>`;
 
-  $('detail-status').innerHTML = `<span class="status-tag s-${m.status}">${state.detail.status_label}</span>`;
-  $('detail-footer').classList.remove('hidden');
-
-  const contentHtml = m.msg_type === 'text'
-    ? `<div class="detail-content">${escapeHtml(m.content.text || '')}</div>`
-    : `<div class="detail-content file">
-         <div class="detail-file-box">${escapeHtml((m.content.file_name || 'F').slice(-3))}</div>
-         <div>
-           <div>${escapeHtml(m.content.file_name || '未命名文件')}</div>
-           <div class="detail-meta">文件消息，发送时走素材上传再发消息</div>
-         </div>
-       </div>`;
-
-  $('detail-body').innerHTML = `
-    <div class="detail-sender">
-      <div class="detail-avatar" style="background:${color}">${escapeHtml(m.sender.name.slice(0, 1))}</div>
-      <div>
-        <div class="detail-name">${escapeHtml(m.sender.name)}</div>
-        <div class="detail-meta">${escapeHtml(m.conversation.name)} · ${m.created_at}</div>
-      </div>
-    </div>
-    ${contentHtml}
+  box.innerHTML = `
     <div class="detail-facts">
+      <div class="fact"><div class="fact-key">发信人</div><div class="fact-val">${escapeHtml(m.sender.name)}</div></div>
       <div class="fact"><div class="fact-key">来源平台</div><div class="fact-val">${escapeHtml(m.platform_label || m.platform)}</div></div>
-      <div class="fact"><div class="fact-key">消息类型</div><div class="fact-val">${m.msg_type === 'text' ? '文本' : '文件'}</div></div>
-      <div class="fact"><div class="fact-key">会话 ID</div><div class="fact-val">${escapeHtml(m.conversation.id)}</div></div>
+      <div class="fact"><div class="fact-key">消息类型</div><div class="fact-val">${m.msg_type === 'file' ? '文件' : m.msg_type === 'todo' ? '待办' : '文本'}</div></div>
       <div class="fact"><div class="fact-key">当前状态</div><div class="fact-val">${state.detail.status_label}</div></div>
+      <div class="fact wide"><div class="fact-key">会话</div><div class="fact-val">${escapeHtml(m.conversation.name || '')} · ${escapeHtml(m.conversation.id)}</div></div>
+      <div class="fact wide"><div class="fact-key">到达时间</div><div class="fact-val">${escapeHtml(m.created_at)}</div></div>
     </div>
+    <div class="detail-hint">${replyHint(m)}</div>
   `;
+}
 
-  // 状态决定哪些按钮可用
-  const status = m.status;
-  const canProcess = ['displayed', 'stored'].includes(status);
-  // 已发送/已确认/已归档/已忽略的消息不再提供回复入口，
-  // 否则点下去会被状态机挡成 409；发送失败仍允许重试。
-  const canReply = ['processed', 'send_failed', 'displayed'].includes(status);
-  const canConfirm = status === 'replied';
+function replyHint(m) {
+  if (REPLYABLE.includes(m.status)) return '这条消息还能回：在下面输入框写内容，发送会走完整闭环并原路回到发信人。';
+  if (m.status === 'replied' || m.status === 'confirmed') return '这条已经回过了。想接着说可以直接在下面发，会作为一条新消息发回同一个会话。';
+  if (m.status === 'send_failed' || m.status === 'dead') return '这条发送失败转人工了，可以在原平台补发，或点「模拟新消息」再造一条。';
+  return '当前状态不支持回复。';
+}
 
-  $('btn-process').disabled = !canProcess;
-  $('btn-reply').disabled = !canReply;
-  $('btn-confirm').disabled = !canConfirm;
-  $('reply-input').disabled = !canReply;
-  $('simulate-failure').disabled = !canReply;
-  $('simulate-dead').disabled = !canReply;
-  $('btn-process').style.opacity = canProcess ? 1 : .45;
-  $('btn-reply').style.opacity = canReply ? 1 : .45;
-  $('btn-confirm').style.opacity = canConfirm ? 1 : .45;
-  $('reply-input').placeholder = canReply
-    ? '在这里写回复，内容会发到对应平台'
-    : (status === 'replied' || status === 'confirmed')
-      ? '该消息已回复，如需跟进请在原会话直接补充'
-      : '当前状态不能回复';
+/* ---------------------------------------------------------------- 输入框 */
+
+function renderComposer() {
+  const conv = activeConv();
+  const input = $('reply-input');
+  const btn = $('btn-reply');
+  const target = $('composer-target');
+  const processBtn = $('btn-process');
+  const confirmBtn = $('btn-confirm');
+
+  if (!conv) {
+    target.textContent = '未选择会话';
+    input.disabled = true;
+    btn.disabled = true;
+    processBtn.disabled = true;
+    confirmBtn.disabled = true;
+    return;
+  }
+
+  const m = state.detail ? state.detail.message : null;
+  const replyable = m && REPLYABLE.includes(m.status);
+
+  if (replyable) {
+    target.textContent = `回复 ${m.sender.name} · ${shortTime(m.created_at)} 那条（闭环：已展示 → 已处理 → 已发送）`;
+  } else if (m) {
+    target.textContent = `继续给 ${conv.name} 发消息（新出站消息，不再挂在那条已处理的消息上）`;
+  } else {
+    target.textContent = `给 ${conv.name} 发消息`;
+  }
+
+  input.disabled = false;
+  btn.disabled = false;
+  processBtn.disabled = !(m && REPLYABLE.includes(m.status));
+  confirmBtn.disabled = !(m && m.status === 'replied');
+}
+
+async function doSend() {
+  const conv = activeConv();
+  if (!conv) return;
+  const text = $('reply-input').value.trim();
+  if (!text) { $('reply-input').focus(); return; }
+
+  const m = state.detail ? state.detail.message : null;
+  const payload = {
+    platform: conv.platform,
+    conversation_id: conv.conversation_id,
+    text,
+    simulate_failure: $('simulate-failure').checked,
+    simulate_dead: $('simulate-dead').checked,
+  };
+  // 选中的这条还能回就挂上去走状态机；不能回就不带 message_id，后端按「继续对话」处理
+  if (m && REPLYABLE.includes(m.status)) payload.message_id = m.id;
+
+  $('btn-reply').disabled = true;
+  try {
+    const res = await api('/api/conversations/reply', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+
+    $('reply-input').value = '';
+    $('simulate-failure').checked = false;
+    $('simulate-dead').checked = false;
+
+    await loadConversations();
+    await loadThread({ keepScroll: false });
+    await loadOverview();
+
+    if (res.mode === 'followup') pushLog('send', `继续对话已发出（${CHANNEL_LABEL[res.channel] || res.channel || '默认通道'}）`, 'ok');
+    if (!res.ok) alert(`发送失败：${res.error || '未知原因'}`);
+  } catch (err) {
+    alert(err.message);
+    await loadThread({ keepScroll: true }).catch(() => {});
+  } finally {
+    renderComposer();
+  }
 }
 
 /* ---------------------------------------------------------------- 流水线 */
@@ -260,7 +520,7 @@ function stageStates(m) {
   states.store = 'ok';
   states.push = 'ok';
   states.display = idx >= 2 ? 'ok' : (m.id === state.selectedId ? 'active' : 'pending');
-  states.process = idx >= 3 ? 'ok' : (status === 'displayed' ? 'pending' : 'pending');
+  states.process = idx >= 3 ? 'ok' : 'pending';
   states.send = (status === 'replying') ? 'active'
     : (['replied', 'confirmed'].includes(status)) ? 'ok'
     : (['send_failed', 'dead'].includes(status)) ? 'fail' : 'pending';
@@ -311,7 +571,7 @@ function renderTimeline() {
     received: '已接收', parse_failed: '解析失败', stored: '已入库', displayed: '已展示',
     processed: '已处理', replying: '回复中', replied: '已发送', send_failed: '发送失败',
     confirmed: '已确认', ignored: '已忽略', dead: '已归档', duplicate: '重复丢弃',
-    send_retry: '重试中',
+    send_retry: '重试中', todo_done: '待办完成',
   };
 
   box.innerHTML = state.detail.traces.map((t) => {
@@ -330,6 +590,20 @@ function renderTimeline() {
 }
 
 /* ---------------------------------------------------------------- 统计 */
+
+function renderPlatforms() {
+  const box = $('platform-chips');
+  if (!state.overview) return;
+
+  box.innerHTML = state.overview.platforms.map((p) => `
+    <div class="platform-chip">
+      <span class="platform-dot" style="background:${p.color}"></span>
+      ${p.label}
+    </div>
+  `).join('');
+
+  $('mode-badge').textContent = state.overview.mode === 'real' ? '真实模式' : '模拟模式';
+}
 
 function renderStats() {
   if (!state.overview) return;
@@ -352,50 +626,6 @@ function renderStats() {
       <div class="stat-label">${c.label}</div>
     </div>
   `).join('');
-}
-
-/* ---------------------------------------------------------------- 操作 */
-
-async function doReply() {
-  if (!state.selectedId) return;
-  const text = $('reply-input').value.trim();
-  if (!text) { alert('先写点回复内容'); return; }
-
-  $('btn-reply').disabled = true;
-  try {
-    const res = await api(`/api/messages/${state.selectedId}/reply`, {
-      method: 'POST',
-      body: JSON.stringify({
-        text,
-        simulate_failure: $('simulate-failure').checked,
-        simulate_dead: $('simulate-dead').checked,
-      }),
-    });
-
-    $('reply-input').value = '';
-    $('simulate-failure').checked = false;
-    $('simulate-dead').checked = false;
-    await refreshDetail();
-    await loadMessages();
-    await loadOverview();
-
-    if (!res.ok) {
-      alert(`发送失败：${res.error || '未知原因'}。消息已转到人工补发队列。`);
-    }
-  } catch (err) {
-    alert(err.message);
-    // 失败后按最新状态重绘，避免按钮停在可点状态
-    await refreshDetail().catch(() => {});
-  }
-}
-
-async function refreshDetail() {
-  if (!state.selectedId) return;
-  const data = await api(`/api/messages/${state.selectedId}`);
-  state.detail = data;
-  renderDetail();
-  renderPipeline();
-  renderTimeline();
 }
 
 /* ---------------------------------------------------------------- SSE */
@@ -423,20 +653,30 @@ async function handleEvent(evt) {
   }
 
   if (evt.type === 'message') {
-    await loadMessages();
+    const key = keyOf(evt.payload.platform, evt.payload.conversation.id);
+    await loadConversations();
     await loadOverview();
-    if (!state.selectedId) {
-      selectMessage(evt.payload.id);
-    } else if (evt.payload.id === state.selectedId) {
-      await refreshDetail();
+
+    if (!state.activeKey) {
+      await openConversation(key);
+    } else if (key === state.activeKey) {
+      // 正在看这个人的聊天窗口：新消息直接落到气泡里
+      await loadThread({ keepScroll: true });
     }
     return;
   }
 
-  if (evt.type === 'sent' || evt.type === 'confirmed') {
-    await loadMessages();
+  if (evt.type === 'sent' || evt.type === 'reply' || evt.type === 'confirmed') {
+    await loadConversations();
     await loadOverview();
-    if (state.selectedId === evt.message_id) await refreshDetail();
+    if (state.activeKey) await loadThread({ keepScroll: true });
+    if (evt.message_id && evt.message_id === state.selectedId) await refreshDetail();
+    return;
+  }
+
+  if (evt.type === 'read') {
+    await loadConversations();
+    return;
   }
 
   if (evt.type === 'todo') {
@@ -570,6 +810,30 @@ function escapeHtml(str) {
   }[c]));
 }
 
+function pad(n) { return String(n).padStart(2, '0'); }
+
+function shortTime(ts) {
+  return ts ? ts.slice(11, 16) : '';
+}
+
+function friendlyTime(ts) {
+  if (!ts) return '';
+  const day = ts.slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return day === today ? shortTime(ts) : day.slice(5).replace('-', '/');
+}
+
+function dayLabel(day) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const yest = new Date(now.getTime() - 86400000);
+  const yesterday = `${yest.getFullYear()}-${pad(yest.getMonth() + 1)}-${pad(yest.getDate())}`;
+  if (day === today) return '今天';
+  if (day === yesterday) return '昨天';
+  return day.replace(/-/g, '/');
+}
+
 /* ---------------------------------------------------------------- 事件绑定 */
 
 $('filters').addEventListener('click', (e) => {
@@ -577,13 +841,29 @@ $('filters').addEventListener('click', (e) => {
   if (!btn) return;
   $('filters').querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
   btn.classList.add('active');
-  state.filter = btn.dataset.platform;
-  loadMessages();
+  state.platformFilter = btn.dataset.platform;
+  if (state.activeKey && state.platformFilter
+      && !state.activeKey.startsWith(`${state.platformFilter}:`)) {
+    state.activeKey = null;
+    state.thread = null;
+    renderThread();
+    renderChatHead();
+  }
+  loadConversations()
+    .then(() => {
+      if (!state.activeKey && state.conversations.length) openConversation(state.conversations[0].key);
+    })
+    .catch((err) => alert(err.message));
 });
 
 $('status-filter').addEventListener('change', (e) => {
   state.statusFilter = e.target.value;
-  loadMessages().catch((err) => alert(err.message));
+  renderConversations();
+});
+
+$('conv-search').addEventListener('input', (e) => {
+  state.search = e.target.value.trim();
+  renderConversations();
 });
 
 $('btn-push').addEventListener('click', async () => {
@@ -594,18 +874,29 @@ $('btn-push').addEventListener('click', async () => {
   } catch (err) { alert(err.message); }
 });
 
+$('btn-seed').addEventListener('click', async () => {
+  try {
+    await api('/api/mock/seed', { method: 'POST', body: JSON.stringify({ count: 12 }) });
+    await loadConversations();
+    await loadOverview();
+  } catch (err) { alert(err.message); }
+});
+
 $('btn-duplicate').addEventListener('click', async () => {
   try {
+    const conv = activeConv();
     await api('/api/mock/duplicate', {
       method: 'POST',
-      body: JSON.stringify({ platform: state.filter || 'feishu' }),
+      body: JSON.stringify({ platform: (conv && conv.platform) || state.platformFilter || 'feishu' }),
     });
   } catch (err) { alert(err.message); }
 });
 
 $('btn-reset').addEventListener('click', async () => {
-  if (!confirm('清空所有演示数据？')) return;
+  if (!confirm('清空所有数据？会先自动备份一份数据库。')) return;
   await api('/api/reset', { method: 'POST' });
+  state.activeKey = null;
+  state.thread = null;
   state.selectedId = null;
   state.detail = null;
   state.logCount = 0;
@@ -615,11 +906,10 @@ $('btn-reset').addEventListener('click', async () => {
   $('log-count').textContent = '0 条';
   $('pipeline').innerHTML = '<div class="empty">选一条消息，这里会显示它走到哪一步</div>';
   $('timeline').innerHTML = '<div class="empty small">暂无记录</div>';
-  $('detail-body').innerHTML = '<div class="empty tall">从左边选一条消息</div>';
-  $('detail-footer').classList.add('hidden');
+  $('detail-body').innerHTML = '<div class="empty">在中间点一条消息，这里显示它的来源和处理状态</div>';
   $('detail-status').textContent = '';
   closeTodoDrawer();
-  await loadMessages();
+  await loadConversations();
   await loadOverview();
   await loadTodos();
 });
@@ -629,18 +919,38 @@ $('btn-process').addEventListener('click', async () => {
   try {
     await api(`/api/messages/${state.selectedId}/process`, { method: 'POST' });
     await refreshDetail();
-    await loadMessages();
+    await loadConversations();
+    await loadThread({ keepScroll: true });
     await loadOverview();
   } catch (err) { alert(err.message); }
 });
 
-$('btn-reply').addEventListener('click', doReply);
+$('btn-confirm').addEventListener('click', async () => {
+  if (!state.selectedId) return;
+  try {
+    await api(`/api/messages/${state.selectedId}/confirm`, { method: 'POST' });
+    await refreshDetail();
+    await loadConversations();
+    await loadThread({ keepScroll: true });
+    await loadOverview();
+  } catch (err) { alert(err.message); }
+});
+
+$('btn-reply').addEventListener('click', doSend);
+
+$('reply-input').addEventListener('keydown', (e) => {
+  // Enter 发送、Shift+Enter 换行，和微信电脑版一致
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    if (!$('btn-reply').disabled) doSend();
+  }
+});
 
 $('btn-todos').addEventListener('click', openTodoDrawer);
 $('btn-todo-close').addEventListener('click', closeTodoDrawer);
 $('todo-overlay').addEventListener('click', closeTodoDrawer);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeTodoDrawer();
+  if (e.key === 'Escape') { closeTodoDrawer(); closeSim(); }
 });
 
 $('todo-state-filters').addEventListener('click', (e) => {
@@ -670,14 +980,76 @@ $('btn-todo-mock').addEventListener('click', async () => {
   } catch (err) { alert(err.message); }
 });
 
-$('btn-confirm').addEventListener('click', async () => {
-  if (!state.selectedId) return;
+/* ---------------------------------------------------------------- 模拟同事来信
+   真实环境里一个收件人会收到很多人的消息，但手边只有一两个真号。
+   这个弹窗按「指定的人」投一条消息进来，左侧会话列表就一条条长出来。 */
+
+const SIM_PEOPLE = ['张颖', '李工', '王磊', '陈晨', '刘洋', '赵敏', '孙悦', '郑凯'];
+
+function openSim() {
+  const box = $('sim-presets');
+  if (!box.dataset.ready) {
+    box.innerHTML = SIM_PEOPLE
+      .map((n) => `<button type="button" data-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`)
+      .join('');
+    box.dataset.ready = '1';
+  }
+  $('sim-overlay').classList.remove('hidden');
+  $('sim-modal').classList.remove('hidden');
+  $('sim-sender').focus();
+}
+
+function closeSim() {
+  $('sim-overlay').classList.add('hidden');
+  $('sim-modal').classList.add('hidden');
+}
+
+async function sendSimulated() {
+  const sender = $('sim-sender').value.trim();
+  const text = $('sim-text').value.trim();
+  const platform = $('sim-platform').value;
+  const hint = $('sim-hint');
+
+  if (!sender) { hint.textContent = '先填一个发信人，不然不知道是谁发来的'; $('sim-sender').focus(); return; }
+  if (!text) { hint.textContent = '写一句他说的话再发'; $('sim-text').focus(); return; }
+
+  const btn = $('btn-sim-send');
+  btn.disabled = true;
+  hint.textContent = '正在投递…';
   try {
-    await api(`/api/messages/${state.selectedId}/confirm`, { method: 'POST' });
-    await refreshDetail();
-    await loadMessages();
+    const res = await api('/api/mock/push', {
+      method: 'POST',
+      body: JSON.stringify({ platform, sender, text }),
+    });
+    $('sim-text').value = '';
+    hint.textContent = '';
+    closeSim();
+
+    await loadConversations();
     await loadOverview();
-  } catch (err) { alert(err.message); }
+    // 直接跳到他这个会话，能立刻看到气泡和右侧闭环
+    if (res.conversation) await openConversation(keyOf(platform, res.conversation.id));
+  } catch (err) {
+    hint.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('btn-sim').addEventListener('click', openSim);
+$('btn-sim-close').addEventListener('click', closeSim);
+$('sim-overlay').addEventListener('click', closeSim);
+$('btn-sim-send').addEventListener('click', sendSimulated);
+
+$('sim-presets').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  $('sim-sender').value = btn.dataset.name;
+  $('sim-text').focus();
+});
+
+$('sim-sender').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('sim-text').focus(); }
 });
 
 /* 启动：
@@ -686,9 +1058,9 @@ $('btn-confirm').addEventListener('click', async () => {
 (async () => {
   const seed = window.__BOOT__;
 
-  if (seed && seed.messages) {
+  if (seed && seed.conversations) {
     showApp();
-    state.messages = seed.messages;
+    state.conversations = seed.conversations;
     state.overview = seed.overview;
     state.todos = seed.todos || [];
     state.todoStats = seed.overview ? seed.overview.todos : null;
@@ -696,18 +1068,32 @@ $('btn-confirm').addEventListener('click', async () => {
     renderPlatforms();
     renderStats();
     renderTodoBadge();
+    renderConversations();
 
-    if (seed.detail) {
-      state.selectedId = seed.detail.message.id;
-      state.detail = seed.detail;
-      renderList();
-      renderDetail();
-      renderPipeline();
-      renderTimeline();
+    if (seed.thread && seed.thread.conversation) {
+      state.activeKey = seed.thread.conversation.key;
+      state.thread = seed.thread;
+      renderConversations();
+      renderChatHead();
+      renderThread();
+
+      const first = defaultSelectedId();
+      if (first) {
+        state.selectedId = first;
+        renderThread({ keepScroll: true });
+        renderComposer();
+        try {
+          state.detail = await api(`/api/messages/${first}`);
+          renderDetail();
+          renderPipeline();
+          renderTimeline();
+        } catch (e) { /* 详情拉不到不影响聊天 */ }
+      }
     } else {
-      renderList();
+      renderThread();
     }
 
+    renderComposer();
     connectStream();
     loadOverview().catch(() => {});
     return;

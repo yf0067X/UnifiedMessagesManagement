@@ -82,10 +82,27 @@ def init_db() -> None:
                 UNIQUE (platform, event_id)
             );
 
+            -- 发出去的消息。和 messages 分开存，是因为入站有状态机、要原路回复，
+            -- 出站只是一句「我说过的话」，不该参与未读、待处理这些统计。
+            -- 分开存之后，会话线程才能像微信一样把两边的话按时间排在一起。
+            CREATE TABLE IF NOT EXISTS replies (
+                id              TEXT PRIMARY KEY,
+                message_id      TEXT,                   -- 回的是哪条入站消息，主动发起时为空
+                platform        TEXT NOT NULL,
+                conversation_id TEXT NOT NULL,
+                conversation_name TEXT,
+                text            TEXT NOT NULL,
+                channel         TEXT,
+                platform_msg_id TEXT,
+                created_at      TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_messages_platform ON messages(platform);
+            CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(platform, conversation_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_traces_message ON traces(message_id);
             CREATE INDEX IF NOT EXISTS idx_todos_state ON todos(state, due_at);
+            CREATE INDEX IF NOT EXISTS idx_replies_conv ON replies(platform, conversation_id, created_at);
             """
         )
         _migrate_to_platform_unique(conn)
@@ -280,7 +297,12 @@ def get_message(message_id: str) -> dict | None:
         return _row_to_message(row) if row else None
 
 
-def list_messages(platform: str | None = None, status: str | None = None, limit: int = 60) -> list[dict]:
+def list_messages(platform: str | None = None, status: str | None = None, limit: int = 60,
+                  conversation_id: str | None = None, ascending: bool = False) -> list[dict]:
+    """按条件取消息。默认最新的在前；聊天窗口需要按时间正序，传 ascending=True。
+
+    conversation_id 是后加的：微信式界面按会话拉消息，不再一次拉全表再在前端筛。
+    """
     sql = "SELECT * FROM messages WHERE 1=1"
     args: list = []
     if platform:
@@ -289,12 +311,136 @@ def list_messages(platform: str | None = None, status: str | None = None, limit:
     if status:
         sql += " AND status = ?"
         args.append(status)
-    sql += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
+    if conversation_id:
+        sql += " AND conversation_id = ?"
+        args.append(conversation_id)
+    order = "ASC" if ascending else "DESC"
+    sql += f" ORDER BY created_at {order}, rowid {order} LIMIT ?"
     args.append(limit)
 
     with get_conn() as conn:
         rows = conn.execute(sql, args).fetchall()
         return [_row_to_message(r) for r in rows]
+
+
+# ------------------------------------------------------------------ 会话
+
+def _row_to_reply(row) -> dict:
+    return {
+        "id": row["id"],
+        "message_id": row["message_id"],
+        "platform": row["platform"],
+        "conversation_id": row["conversation_id"],
+        "conversation_name": row["conversation_name"],
+        "text": row["text"],
+        "channel": row["channel"],
+        "platform_msg_id": row["platform_msg_id"],
+        "created_at": row["created_at"],
+    }
+
+
+def insert_reply(reply: dict) -> dict:
+    """记一条已经发出去的消息。
+
+    写失败不该把整次发送算成失败——平台那边已经收下了，这里只是留个痕，
+    所以调用方吞掉异常即可，这里照常抛，让调用方决定。
+    """
+    with _lock, get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO replies (id, message_id, platform, conversation_id,
+                                 conversation_name, text, channel, platform_msg_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                reply["id"],
+                reply.get("message_id"),
+                reply["platform"],
+                reply["conversation_id"],
+                reply.get("conversation_name", ""),
+                reply["text"],
+                reply.get("channel", ""),
+                reply.get("platform_msg_id", ""),
+                reply["created_at"],
+            ),
+        )
+    return reply
+
+
+def list_replies(platform: str, conversation_id: str, limit: int = 200) -> list[dict]:
+    """取某个会话里我方发出去的消息，按时间正序。"""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM replies WHERE platform = ? AND conversation_id = ? "
+            "ORDER BY created_at ASC, rowid ASC LIMIT ?",
+            (platform, conversation_id, limit),
+        ).fetchall()
+        return [_row_to_reply(r) for r in rows]
+
+
+def list_conversations(platform: str | None = None, limit: int = 200) -> list[dict]:
+    """按「会话」聚合，给微信式的收件箱用。
+
+    一条消息算一个会话的哪一边，取决于它属于哪个 (平台, 会话 ID)：
+    企业微信应用回调、钉钉单聊里这个 ID 就是对方的人，所以这里天然是「一个联系人一条」；
+    群聊里同一个 ID 下会有多个发信人，界面按群会话展示。
+
+    未读的口径是「还没打开过」（received / stored），打开会话就推进到 displayed，
+    和微信点进聊天窗口红点消失是一回事；待处理另算，包含已展示但还没回的那些。
+    """
+    sql = """
+        SELECT platform, conversation_id,
+               COUNT(*) AS total,
+               SUM(CASE WHEN status IN ('received', 'stored') THEN 1 ELSE 0 END) AS unread,
+               SUM(CASE WHEN status NOT IN ('replied', 'confirmed', 'dead', 'ignored', 'parse_failed')
+                        THEN 1 ELSE 0 END) AS pending,
+               MAX(created_at) AS last_at
+        FROM messages
+        WHERE 1 = 1
+    """
+    args: list = []
+    if platform:
+        sql += " AND platform = ?"
+        args.append(platform)
+    sql += " GROUP BY platform, conversation_id ORDER BY last_at DESC LIMIT ?"
+    args.append(limit)
+
+    with get_conn() as conn:
+        rows = conn.execute(sql, args).fetchall()
+        result = []
+        for row in rows:
+            plat, conv = row["platform"], row["conversation_id"]
+            last = conn.execute(
+                "SELECT * FROM messages WHERE platform = ? AND conversation_id = ? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (plat, conv),
+            ).fetchone()
+            last_reply = conn.execute(
+                "SELECT * FROM replies WHERE platform = ? AND conversation_id = ? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (plat, conv),
+            ).fetchone()
+            senders = conn.execute(
+                "SELECT sender_id, sender_name, COUNT(*) AS n FROM messages "
+                "WHERE platform = ? AND conversation_id = ? "
+                "GROUP BY sender_id, sender_name ORDER BY n DESC",
+                (plat, conv),
+            ).fetchall()
+            result.append({
+                "platform": plat,
+                "conversation_id": conv,
+                "total": row["total"],
+                "unread": row["unread"] or 0,
+                "pending": row["pending"] or 0,
+                "last_at": row["last_at"],
+                "last_message": _row_to_message(last) if last else None,
+                "last_reply": _row_to_reply(last_reply) if last_reply else None,
+                "senders": [
+                    {"id": s["sender_id"], "name": s["sender_name"], "count": s["n"]}
+                    for s in senders
+                ],
+            })
+    return result
 
 
 def transition(message_id: str, target: str, note: str = "", expected_version: int | None = None) -> dict:

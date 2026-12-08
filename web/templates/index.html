@@ -14,7 +14,7 @@
   <div class="login-card">
     <div class="login-mark"></div>
     <h1>统一消息管理</h1>
-    <p class="login-sub">飞书、钉钉的消息与待办，收进一个入口</p>
+    <p class="login-sub">飞书、钉钉、企业微信的消息收进一个入口，像微信一样按人聊</p>
     <form id="login-form">
       <label><span>账号</span><input id="username" value="demo" autocomplete="username"></label>
       <label><span>密码</span><input id="password" type="password" value="demo1234" autocomplete="current-password"></label>
@@ -31,7 +31,7 @@
       <div class="brand-mark"></div>
       <div>
         <h1>统一消息管理</h1>
-        <p class="brand-sub">一个入口收三个平台的消息，回复发得出去，状态回得来</p>
+        <p class="brand-sub">一个入口收三个平台的消息，谁发来的就回到谁的会话里</p>
       </div>
     </div>
     <div class="topbar-right">
@@ -39,59 +39,86 @@
       <span class="mode-badge" id="mode-badge">模拟模式</span>
       <button class="btn" id="btn-todos">待办<span class="todo-badge" id="todo-badge">0</span></button>
       <button class="btn" id="btn-push">模拟新消息</button>
+      <button class="btn" id="btn-sim">以同事身份发一条</button>
+      <button class="btn" id="btn-seed">填充演示会话</button>
       <button class="btn" id="btn-duplicate">投递重复事件</button>
       <button class="btn btn-ghost" id="btn-reset">清空重来</button>
     </div>
   </header>
 
   <main class="layout">
-    <aside class="column col-messages">
+    <!-- 左：会话列表。一个联系人/一个群一条，和微信的聊天列表一个意思 -->
+    <aside class="column col-conversations">
       <div class="column-head">
-        <h2>消息流</h2>
+        <h2>会话<span class="unread-total hidden" id="unread-total"></span></h2>
         <div class="filters" id="filters">
           <button class="chip active" data-platform="">全部</button>
           <button class="chip" data-platform="feishu">飞书</button>
           <button class="chip" data-platform="dingtalk">钉钉</button>
           <button class="chip" data-platform="wecom">企业微信</button>
-          <select id="status-filter" class="status-select" title="按状态筛选">
-            <option value="">全部状态</option>
-            {% for value, label in status_options %}
-            <option value="{{ value }}">{{ label }}</option>
-            {% endfor %}
-          </select>
         </div>
       </div>
-      <div class="message-list" id="message-list">
+      <div class="conv-toolbar">
+        <input id="conv-search" class="conv-search" placeholder="搜索联系人 / 消息内容">
+        <select id="status-filter" class="status-select" title="按状态筛选会话">
+          <option value="">全部状态</option>
+          <option value="unread">仅未读</option>
+          <option value="pending">仅待回复</option>
+          {% for value, label in status_options %}
+          <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="conv-list" id="conversation-list">
         <div class="empty">还没有消息，点右上角「模拟新消息」</div>
       </div>
     </aside>
 
-    <section class="column col-detail">
+    <!-- 中：聊天窗口。左边是对方说的，右边是我说的，和微信一样 -->
+    <section class="column col-chat">
+      <div class="chat-head">
+        <div class="chat-peer">
+          <div class="chat-avatar" id="chat-avatar">?</div>
+          <div>
+            <div class="chat-title" id="chat-title">选择一个会话</div>
+            <div class="chat-sub" id="chat-sub">左边是按联系人收拢的会话，点开就能接着聊</div>
+          </div>
+        </div>
+        <div class="chat-head-right">
+          <span class="platform-tag hidden" id="chat-platform"></span>
+          <span class="detail-status" id="chat-status"></span>
+        </div>
+      </div>
+      <div class="thread" id="thread">
+        <div class="empty tall">选一个会话，这里会按时间显示和他的全部往来</div>
+      </div>
+      <div class="composer" id="composer">
+        <div class="composer-tools">
+          <span class="composer-target" id="composer-target">未选择会话</span>
+          <div class="composer-buttons">
+            <label class="switch"><input type="checkbox" id="simulate-failure"><span>注入一次失败</span></label>
+            <label class="switch"><input type="checkbox" id="simulate-dead"><span>打满重试</span></label>
+            <button class="btn-mini" id="btn-process">标记已处理</button>
+            <button class="btn-mini" id="btn-confirm">确认回执</button>
+          </div>
+        </div>
+        <div class="composer-row">
+          <textarea id="reply-input" rows="2" placeholder="输入消息，Enter 发送，Shift + Enter 换行"></textarea>
+          <button class="btn-send" id="btn-reply" disabled>发送</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右：这条消息的闭环与统计，答辩时讲流程用 -->
+    <aside class="column col-pipeline">
       <div class="column-head">
         <h2>消息详情</h2>
         <span class="detail-status" id="detail-status"></span>
       </div>
       <div class="detail-body" id="detail-body">
-        <div class="empty tall">从左边选一条消息</div>
+        <div class="empty">在中间点一条消息，这里显示它的来源和处理状态</div>
       </div>
-      <div class="detail-footer hidden" id="detail-footer">
-        <div class="reply-box">
-          <textarea id="reply-input" rows="2" placeholder="在这里写回复，内容会发到对应平台"></textarea>
-          <div class="reply-actions">
-            <label class="switch"><input type="checkbox" id="simulate-failure"><span>注入一次发送失败</span></label>
-            <label class="switch"><input type="checkbox" id="simulate-dead"><span>打满重试（进死信）</span></label>
-            <button class="btn-primary" id="btn-reply">发送回复</button>
-          </div>
-        </div>
-        <div class="detail-buttons">
-          <button class="btn" id="btn-process">标记已处理</button>
-          <button class="btn" id="btn-confirm">确认回执</button>
-        </div>
-      </div>
-    </section>
-
-    <aside class="column col-pipeline">
-      <div class="column-head">
+      <div class="column-head sub">
         <h2>闭环流水线</h2>
         <span class="hint" id="pipeline-hint">选一条消息，看它走到哪一步</span>
       </div>
@@ -123,7 +150,7 @@
   <div class="drawer-head">
     <div>
       <h2>跨平台待办</h2>
-      <p class="drawer-sub" id="todo-summary">飞书、钉钉的待办收在一处</p>
+      <p class="drawer-sub" id="todo-summary">飞书、钉钉、企业微信的待办收在一处</p>
     </div>
     <button class="btn btn-ghost" id="btn-todo-close">关闭</button>
   </div>
@@ -142,9 +169,38 @@
     <button class="btn" id="btn-todo-mock">模拟一条待办</button>
   </div>
   <div class="todo-list" id="todo-list">
-    <div class="empty">还没有待办，点下面的「模拟一条待办」看看</div>
+    <div class="empty">还没有待办，点上面的「模拟一条待办」看看</div>
   </div>
 </aside>
+
+<div class="modal-overlay hidden" id="sim-overlay"></div>
+<div class="modal hidden" id="sim-modal" role="dialog" aria-label="模拟同事来信">
+  <div class="drawer-head">
+    <div>
+      <h2>模拟一位同事发消息</h2>
+      <p class="drawer-sub">换个发信人再发一条，左边就会像微信一样多出一个会话</p>
+    </div>
+    <button class="btn btn-ghost" id="btn-sim-close">关闭</button>
+  </div>
+  <div class="modal-body">
+    <div class="sim-presets" id="sim-presets"></div>
+    <label class="field"><span>发信人</span><input id="sim-sender" maxlength="20" placeholder="填一个同事的名字"></label>
+    <label class="field">
+      <span>从哪个平台来</span>
+      <select id="sim-platform">
+        <option value="dingtalk">钉钉</option>
+        <option value="wecom">企业微信</option>
+        <option value="feishu">飞书</option>
+      </select>
+    </label>
+    <label class="field"><span>他说了什么</span><textarea id="sim-text" rows="3" placeholder="例如：压测报告发你了，帮忙看下 P95"></textarea></label>
+    <p class="modal-hint" id="sim-hint">同一个人再来消息会落进同一个会话，不会一次冒出一个新对话</p>
+  </div>
+  <div class="modal-foot">
+    <span class="hint">这条消息会走完整链路：验签 → 转换 → 去重 → 入库 → 推送</span>
+    <button class="btn-primary" id="btn-sim-send">发过来</button>
+  </div>
+</div>
 
 <script>window.__BOOT__ = {{ boot_json|safe }};</script>
 <script src="/static/app.js"></script>

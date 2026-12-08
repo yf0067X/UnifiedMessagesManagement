@@ -82,11 +82,14 @@ def main() -> int:
     print(f"[1] URL 校验   HTTP {code}  期望 {plain_echo!r}  实际 {body.strip()[:40]!r}  -> {'通过' if ok1 else '失败'}")
 
     # ---- 第 2 步：一条加密文本消息（POST）
+    # FromUserName 固定用 umm-selftest：以前带上时间戳，每跑一次自检就会在
+    # 会话列表里多出一个「陌生人」，跑十来次像来了十几个同事。
+    # 固定成同一个 ID，「回调自检」就永远只有一条会话，消息往里累加。
     msg_id = f"selftest-{stamp}"
     xml = (
         "<xml>"
         "<ToUserName><![CDATA[wwcorp]]></ToUserName>"
-        f"<FromUserName><![CDATA[umm-selftest-{stamp}]]></FromUserName>"
+        "<FromUserName><![CDATA[umm-selftest]]></FromUserName>"
         f"<CreateTime>{int(time.time())}</CreateTime>"
         "<MsgType><![CDATA[text]]></MsgType>"
         "<Content><![CDATA[回调自检消息]]></Content>"

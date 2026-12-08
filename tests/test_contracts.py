@@ -104,7 +104,7 @@ class OpenAPITest(unittest.TestCase):
 
     def test_sse_events_are_declared(self):
         events = {e["type"] for e in self.spec["x-sse-events"]["events"]}
-        self.assertEqual({"message", "todo", "sent", "confirmed"}, events)
+        self.assertEqual({"message", "todo", "sent", "confirmed", "reply", "read"}, events)
 
 
 class DDLTest(unittest.TestCase):
@@ -138,9 +138,10 @@ class DDLTest(unittest.TestCase):
             tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             indexes = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
         # sqlite_sequence 是 AUTOINCREMENT 自动建的，不算业务表
-        self.assertTrue({"messages", "traces", "todos"}.issubset(tables), tables)
+        self.assertTrue({"messages", "traces", "todos", "replies"}.issubset(tables), tables)
         self.assertIn("idx_todos_state", indexes)
         self.assertIn("idx_messages_created", indexes)
+        self.assertIn("idx_messages_conv", indexes)
 
     def test_duplicate_allowed_across_platforms(self):
         with closing(sqlite3.connect(self.db)) as conn:

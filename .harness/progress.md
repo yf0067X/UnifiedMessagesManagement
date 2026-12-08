@@ -2,7 +2,26 @@
 
 > 本文件只记录导航信息。唯一任务状态见 `feature_list.json`；唯一验收结论见验证命令与 evidence。
 
-## 当前交接（2026-12-08 17:34）
+## 当前交接（2026-12-08 18:45）
+
+- 本轮主题：**多联系人会话收件箱**（像微信一样一个收件人收很多人的消息）。首页从「一列消息平铺」改成三栏：
+  左会话列表（未读/待回角标）、中聊天窗口（气泡 + 输入框）、右这条消息的闭环流水线。
+  数据层新增 `replies` 表；`core/service.py` 新增 `list_conversations/conversation_thread/mark_conversation_read/send_followup/send_in_conversation`；
+  `app.py` 新增 4 个会话接口；前端 `app.js` 重写、`index.html` 改三栏、`style.css` 加会话/气泡样式。
+- 演示入口：右上「以同事身份发一条」（`POST /api/mock/push` 带 `sender`/`text`），同名落同一会话，用来造「很多人同时发消息」。
+- 本轮修掉：右栏详情空白（flex 压缩 → 整列滚动）、群聊 1 人也显示人数、企微按人失败偷偷降级到群 Webhook、
+  企微自检每次都新增一个「陌生人」会话（改成固定 `umm-selftest`，并把历史 4 条并成「回调自检」）、
+  验收脚本「首屏数据」仍断言 `"messages"`。
+- 实测基线：单测 **146 条**全绿；`verify_all.ps1` 全绿（端到端 75、安全 28、企微加密回调 3 步）；演示库未被验收脚本触碰。
+- **企微回调地址本轮又轮换**：`https://rtxqer-ip-163-125-126-86.tunnelmole.net/webhook/wecom`
+  （隧道 `/healthz` 公网可达，但**后台 URL 还没改**，真实入站暂时收不到，需要在企微后台保存一次）。
+  可信 IP 白名单仍是 `27.38.126.200;163.125.126.86`（出口 IP 未变）。
+- 真实库现状：8 个会话（`wecom:YaoFeng`、`wecom:回调自检`、`dingtalk:姚锋`、两个钉钉群、两个飞书群、一个企微群）。
+- 真实发送复测：企微应用按人发 `channel=app` 两条（带 `from_user` 与仅靠 `conversation_id` 的兜底路径都通），平台 msgid 正常。
+- 历史交接（2026-12-08 17:34，保留备查）：生产启动链路补齐（`create_app()` 里起线程、gunicorn gthread）；
+  企微可信 IP 放行后 `channel=app` 复测通过；证据见 `docs/验收记录-功能测试.md` 第十二/十三节。
+
+## 上一轮交接（2026-12-08 17:34）
 
 - 当前分支：`main`（已把 `origin/main` 的 harness + demo 合入本地工作，合并提交 `691fe05`）。
 - 代码位置：根目录（`app.py` / `core/` / `adapters/` / `web/` / `tests/`）是活跃实现；

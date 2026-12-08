@@ -101,7 +101,8 @@ def test_auth(c):
     check("登录后首页可访问", status == 200, f"status={status}")
     check("首页含待办抽屉节点", 'id="todo-drawer"' in html)
     check("首页含待办徽标节点", 'id="todo-badge"' in html)
-    check("首页内嵌首屏数据（boot JSON）", '"messages"' in html and '"overview"' in html)
+    # 首屏改成微信式以后，内嵌的是 conversations + thread（不再是 messages 一列平铺）
+    check("首页内嵌首屏数据（boot JSON）", '"conversations"' in html and '"overview"' in html)
 
 
 def test_health(c):

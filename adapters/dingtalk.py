@@ -103,6 +103,10 @@ class DingTalkAdapter(PlatformAdapter):
         # 原路返回用的凭证：机器人消息里带一个 sessionWebhook，往它 POST 就能
         # 回到这条消息所在的会话（群或单聊），有效期大约一小时。
         # 不存下来的话，回复只能按人发单聊，群里问的问题答到私聊里去了。
+        #
+        # from_user 存的是 senderStaffId：通讯录里的真工号，能直接当收件人。
+        # senderId 在某些场景下是加密串（$:LWCP_v1:$…），拿去发单聊会报无效人员，
+        # 所以只在拿得到工号时才写进凭证。
         reply_context = {}
         if payload.get("sessionWebhook"):
             try:
@@ -113,6 +117,8 @@ class DingTalkAdapter(PlatformAdapter):
                 "session_webhook": payload["sessionWebhook"],
                 "expires_at": expires_at,
             }
+        if payload.get("senderStaffId"):
+            reply_context["from_user"] = payload["senderStaffId"]
 
         return make_message(
             platform=self.name,
@@ -136,11 +142,13 @@ class DingTalkAdapter(PlatformAdapter):
             if session_result and session_result.get("ok"):
                 return session_result
 
-        # 通道一：机器人单聊。配了收件人 userId 就先走这条——它才是真正意义上的
-        # 「原路返回」：消息回到那个人和机器人的会话里，而不是灌进某个群。
+        # 通道一：机器人单聊。优先发给这条消息的发信人（凭证里的 from_user），
+        # 这样「谁问的就回给谁」，不会把甲的问题答到乙的窗口里；
+        # 拿不到工号时才退回配置里的默认收件人。
         single_error = ""
-        receiver = config.DINGTALK.get("default_user_id", "")
-        if receiver and msg_type == "text":
+        receiver = (context or {}).get("from_user") or config.DINGTALK.get("default_user_id", "")
+        if receiver and msg_type == "text" and config.MODE == "real":
+            # 同样只在真实模式走：模拟消息里的 userId 是编的，打真实接口只会白等超时
             result = self._send_by_robot_single(receiver, content.get("text", ""))
             if result.get("ok"):
                 return result
@@ -148,9 +156,11 @@ class DingTalkAdapter(PlatformAdapter):
             single_error = result.get("error", "")
 
         webhook = config.DINGTALK.get("webhook_url", "")
-        if webhook:
+        if webhook and not single_error:
             # 配了群机器人 Webhook 就从这条通道发。它不需要 access_token，
             # 所以 mock 模式下也照样真发——演示时"消息真的进了钉钉群"。
+            # 但按人发已经试过并失败时不走这里：私聊的回复灌进群，
+            # 用户以为回给了对方，其实全群都看见了。
             return self._send_by_webhook(webhook, msg_type, content)
 
         if single_error:

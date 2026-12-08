@@ -154,6 +154,70 @@ class WeComSendTest(unittest.TestCase):
         self.assertIn("只能发文本", result["error"])
 
 
+class WeComTargetTest(unittest.TestCase):
+    """真实模式下必须按人回，不能拿群机器人当兜底把私聊内容灌进群。"""
+
+    def setUp(self):
+        self.adapter = WeComAdapter()
+        self._orig = {"MODE": config.MODE, "WECOM": dict(config.WECOM)}
+        config.MODE = "real"
+        config.WECOM = dict(config.WECOM, corp_secret="sec", agent_id="1000002",
+                            webhook_url="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=k")
+
+    def tearDown(self):
+        config.MODE = self._orig["MODE"]
+        config.WECOM = self._orig["WECOM"]
+
+    def _patch(self, app_result, webhook_result=None):
+        calls = {"app": [], "hook": []}
+
+        def fake_app(user_id, text):
+            calls["app"].append(user_id)
+            return app_result
+
+        def fake_hook(url, msg_type, content):
+            calls["hook"].append(url)
+            return webhook_result or {"ok": True, "platform_msg_id": "", "error": "", "channel": "webhook"}
+
+        return calls, mock.patch.object(WeComAdapter, "_send_app_text", staticmethod(fake_app)), \
+            mock.patch.object(WeComAdapter, "_send_by_webhook", staticmethod(fake_hook))
+
+    def test_reply_goes_to_sender_not_group(self):
+        calls, p1, p2 = self._patch({"ok": True, "platform_msg_id": "m", "error": "", "channel": "app"})
+        with p1, p2:
+            result = self.adapter.send("chat-1", "text", {"text": "回给本人"}, {"from_user": "YaoFeng"})
+        self.assertEqual("app", result["channel"])
+        self.assertEqual(["YaoFeng"], calls["app"])
+        self.assertEqual([], calls["hook"])
+
+    def test_old_message_without_from_user_uses_conversation_id(self):
+        """老消息没存 from_user，应用回调的 conversation_id 就是 userid，还能按人回。"""
+        calls, p1, p2 = self._patch({"ok": True, "platform_msg_id": "m", "error": "", "channel": "app"})
+        with p1, p2:
+            result = self.adapter.send("YaoFeng", "text", {"text": "兜底也要回给本人"}, {})
+        self.assertEqual("app", result["channel"])
+        self.assertEqual(["YaoFeng"], calls["app"])
+        self.assertEqual([], calls["hook"])
+
+    def test_app_failure_does_not_leak_into_group(self):
+        """按人发失败就报错，别偷偷发到群机器人——用户会以为私聊发出去了。"""
+        calls, p1, p2 = self._patch({"ok": False, "platform_msg_id": "", "error": "invalid userid"})
+        with p1, p2:
+            result = self.adapter.send("ghost", "text", {"text": "发不出去"}, {})
+        self.assertFalse(result["ok"])
+        self.assertIn("invalid userid", result["error"])
+        self.assertEqual([], calls["hook"])
+
+    def test_mock_mode_skips_real_app_channel(self):
+        """模拟模式下不去打真实接口：那串 userid 是编的，白等一轮超时。"""
+        config.MODE = "mock"
+        calls, p1, p2 = self._patch({"ok": True, "platform_msg_id": "m", "error": "", "channel": "app"})
+        with p1, p2:
+            result = self.adapter.send("mock_孙悦", "text", {"text": "演示"}, {})
+        self.assertEqual([], calls["app"])
+        self.assertEqual("webhook", result["channel"])
+
+
 class WeComEndToEndTest(unittest.TestCase):
     """走 Flask 接口，确认企业微信真的进了统一入口。"""
 

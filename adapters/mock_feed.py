@@ -66,16 +66,46 @@ _SCENES = {
 }
 
 
-def make_event(platform: str, repeat: bool = False) -> dict:
+def _pick_thread(platform: str) -> tuple[dict, dict]:
+    """随机挑一个「会话 + 发信人」组合。
+
+    一半概率走单聊：会话 ID 和名字就用这个人，界面上就是一个联系人一条会话，
+    和真实企微/钉钉单聊的结构一致；另一半走群聊，群里再随机谁说话。
+    以前是会话、发信人各自独立随机，会出现「赵敏在刘洋的单聊里发言」这种错位。
+    """
+    scene = _SCENES[platform]
+    if random.random() < 0.5:
+        sender = random.choice(scene["senders"])
+        return {"id": sender["id"], "name": sender["name"]}, sender
+    return random.choice(scene["conversations"]), random.choice(scene["senders"])
+
+
+def make_event(platform: str, repeat: bool = False,
+               sender_name: str | None = None, text: str | None = None) -> dict:
     """生成一条标准消息。
 
     repeat=True 时复用上一条事件的 event_id 之外的部分，用来演示幂等去重：
     系统会认出这是重复事件，直接丢弃，不会产生第二条消息。
+
+    指定 sender_name 时按「这个人的单聊」造事件：会话 ID 直接等于他本人，
+    同一个人再来第二条还会落进同一个会话，界面表现和真实单聊一致。
+    这是为了演示「一个收件人同时收到很多人的消息」——
+    手上只有一两个真号，靠这个入口能造出十几个联系人。
     """
-    scene = _SCENES[platform]
-    conversation = random.choice(scene["conversations"])
-    sender = random.choice(scene["senders"])
-    text = random.choice(scene["texts"])
+    if sender_name:
+        name = sender_name.strip()[:20]
+        sender = {"id": f"mock_{name}", "name": name}
+        return make_message(
+            platform=platform,
+            event_id=f"evt_{uuid.uuid4().hex[:16]}",
+            conversation=dict(sender),
+            sender=sender,
+            msg_type="text",
+            content={"text": (text or "").strip() or "在吗？有空回我一下"},
+        )
+
+    conversation, sender = _pick_thread(platform)
+    text = random.choice(_SCENES[platform]["texts"])
 
     event_id = f"evt_{uuid.uuid4().hex[:16]}"
 
@@ -131,9 +161,7 @@ def make_todo_event(platform: str, title: str | None = None, due_in_days: int | 
 
     due_in_days 是相对今天的天数，None 表示没有截止时间。
     """
-    scene = _SCENES[platform]
-    conversation = random.choice(scene["conversations"])
-    sender = random.choice(scene["senders"])
+    conversation, sender = _pick_thread(platform)
     todo_title = title or random.choice(_TODO_TITLES[platform])
 
     due_at = ""
