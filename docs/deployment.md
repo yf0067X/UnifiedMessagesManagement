@@ -6,7 +6,7 @@
 |---|---|---|
 | 本机演示 / 开发 | `pip install -r requirements.txt` + `python app.py` | Windows 与 Linux 均实测通过 |
 | 服务器长期运行 | venv + gunicorn（gthread）+ systemd | 云主机实测通过（Ubuntu 22.04 / Python 3.12.11 / gunicorn 27.0.1） |
-| 容器化 | `docker compose up -d` | 文件已就绪，本次环境无法构建镜像，未实测 |
+| 容器化 | `docker compose up -d` | 文件已就绪；静态审查 + Linux 依赖层等价验证通过，镜像 build/run 受当前环境限制未实测（见下） |
 
 ---
 
@@ -163,7 +163,24 @@ docker build  → unshare: operation not permitted
 buildx        → failed to mount ...: operation not permitted
 ```
 
-这是嵌套容器拿不到 mount/unshare 权限导致的，不是 Dockerfile 的问题。因此 **Dockerfile 与 compose 只做了静态审查，没有实际构建验证**；上面的 Linux 演练走的是 venv + gunicorn 路径，功能层面等价。有条件时在真机上补一次 `docker compose up -d --build` 并记录结果。
+这是嵌套容器拿不到 mount/unshare 权限导致的，不是 Dockerfile 的问题。本机（Windows）也没有安装 Docker Desktop / WSL 发行版，两侧都拿不到容器守护进程。
+
+**本轮已完成的等价核对：**
+
+- 入口：`gunicorn ... app:create_app()` 指向 `app.py` 模块级工厂函数，可解析。
+- 依赖闭合：源码第三方导入只有 `flask`、`cryptography`、`dingtalk-stream`，均在 `requirements.txt` 声明；`gunicorn` 在 `requirements-prod.txt`。
+- 镜像分层：依赖先单独 COPY 安装，代码后 COPY；`.dockerignore` 已排除 `.env`、`data/`、`*.db`、`.venv`、`__pycache__`、日志等。
+- 环境变量：compose 已透传 config.py 读取的全部 `UMM_*`、飞书 / 钉钉 / 企微凭证变量（本轮补齐了原先漏接的 `WECOM_*` 及钉钉加签、默认收件人等可选项）。
+- Linux 依赖层：在云主机干净 venv 复装 `Flask 3.1.3 / cryptography 51.0.1 / dingtalk-stream 0.24.3 / gunicorn 27.0.1` 无报错，gunicorn CLI 可运行。
+
+**仍未执行的部分：** 镜像实际 `docker build` 与容器 `docker run` 冒烟。有条件时在装了 Docker 的真机上补一次：
+
+```bash
+docker compose up -d --build
+curl -s http://127.0.0.1:8000/healthz   # 期望 {"status":"ok",...}
+```
+
+上面的 Linux 演练走的是 venv + gunicorn 路径，功能层面与容器内启动等价。
 
 ---
 
