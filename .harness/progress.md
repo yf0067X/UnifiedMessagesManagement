@@ -2,19 +2,20 @@
 
 > 本文件只记录导航信息。唯一任务状态见 `feature_list.json`；唯一验收结论见验证命令与 evidence。
 
-## 当前交接（2026-12-07 23:53）
+## 当前交接（2026-12-08 17:34）
 
 - 当前分支：`main`（已把 `origin/main` 的 harness + demo 合入本地工作，合并提交 `691fe05`）。
 - 代码位置：根目录（`app.py` / `core/` / `adapters/` / `web/` / `tests/`）是活跃实现；
   `demo/统一消息管理_初赛提交/` 只作为初赛提交快照保留，不再单独演进。
 - **运行在真实模式（`UMM_MODE=real`）**：钉钉长连接在线（healthz `running=true`），飞书/钉钉/企微群机器人发送都是真实外呼。
   演示库已备份到 `data/backups/umm-before-reply-context-20261207.db`，`messages` 表自动加了 `reply_context` 列。
-- **企微当前有效回调地址**：`https://my5hop-ip-27-38-126-200.tunnelmole.net/webhook/wecom`
-  （旧域名 `e5bvvn-…` 已随隧道重启失效，后台 URL 已于 23:52 更新并保存成功，echostr 校验通过）。
+- **企微当前有效回调地址**：`https://dj1kvp-ip-163-125-126-86.tunnelmole.net/webhook/wecom`
+  （隧道再重启域名又轮换；后台 URL 已于 17:31 更新保存成功，echostr 校验通过）。
   中继 + tunnelmole 隧道在跑，公网 `/healthz` 可达；`wecom_online.ps1 -Status` 可复查。
-- **企微新域名下真实闭环复测通过（23:53）**：桌面客户端发「测试」→ 公网回调解密入库 `516d297b…`（sender `YaoFeng`，`reply_context` 按人落库）
+- **可信 IP 白名单**：现含 `27.38.126.200` 与新出口 `163.125.126.86`；新 IP 放行后应用发消息复测 `channel=app` 成功。
+- **新隧道下真实闭环复测通过（17:34）**：桌面客户端发「测试」→ 公网回调解密入库 `fe352af3…`（sender `YaoFeng`，`reply_context` 按人落库）
   → 网页 `POST /api/messages/<id>/reply` 走应用 API 回复，`channel=app`、`result=replied`，平台 msgid 落库；
-  轨迹 `received→stored→displayed→processed→replying→replied` 完整。证据见 `docs/验收记录-功能测试.md` 第十二节。
+  轨迹 `received→stored→displayed→processed→replying→replied` 完整。证据见 `docs/验收记录-功能测试.md` 第十三节。
 - **生产启动链路补齐（本轮）**：模拟推送滴答、钉钉长连接从 `__main__` 移入 `create_app()` 并加单次守卫，
   gunicorn 拉起时长连接自动启动；`Dockerfile` 与 `scripts/deploy_vps.sh` 都改装 `requirements-prod.txt`，
   用 `gunicorn -k gthread -w 1 --threads 8 --timeout 120 app:create_app()`。本地提交 `f84ba25`、`68c5b1c`。
