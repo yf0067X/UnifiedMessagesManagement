@@ -16,6 +16,7 @@
 
 - [0002 幂等键改为 (platform, event_id)](./adr/0002-idempotency-key-per-platform.md)：修掉跨平台撞号丢消息的隐患，含自动迁移方案。
 - [0003 实时推送选 SSE](./adr/0003-sse-over-websocket.md)：为什么不引 WebSocket。
+- [0004 钉钉入站走 Stream 长连接](./adr/0004-dingtalk-inbound-stream.md)：为什么不开 HTTP Outgoing 回调，以及日后切换的前置条件。
 
 ## 自检命令
 
