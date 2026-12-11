@@ -2,19 +2,25 @@
 
 > 本文件只记录导航信息。唯一任务状态见 `feature_list.json`；唯一验收结论见验证命令与 evidence。
 
-## 当前交接（2026-12-11 · Harness 规则与交付文档已补齐；全链等待人工批准解锁）
+## 当前交接（2026-12-11 12:50 · 28/33 通过；剩余全被 DP-02 人工演练锁住；钉钉 Outgoing 卡在公网 HTTPS 前置）
 
-- **本轮机器侧已完成（已核验）**：
-  - 验证规则：19 个 ready=false 任务已补齐 `files/commands` 规则；人工任务保持 `ready=false`，未代填批准人。`harness validate`、`harness ci` 均通过；本地全量 **166 单测全绿**。
-  - 交付文档：初赛精简版 `docs/submissions/preliminary-design.md`（≤10 页，page-budget 通过）；决赛完整版 `docs/submissions/final-design.md`（≤15 页，含闭环/架构/接口/表结构/部署/AI 降级说明）；部署指南 `docs/deployment.md` 补「故障排查与回滚」；QA 记录 `docs/testing/edge-cases.md`、`docs/testing/e2e-walkthrough.md`。
-  - 已归档登记：仅 `PREP-02`（账号配置 Checklist）verify 通过；其余非人工任务虽规则就绪，但依赖上游未过，verify 必失败，非代码问题。
-- **唯一硬阻塞（需本人，AI 不可代填）**：`PREP-01`（组队报名锁定赛题 A）、`PREP-03`（至少一平台真实收发连通证据）为人工批准任务。解锁需本人提供真实批准人姓名，再跑 `harness verify PREP-01 --human-approved-by <姓名>`、`harness verify PREP-03 --human-approved-by <姓名>`；上游通过后 G1→G2→G3 才可逐个 verify。
-- **服务器基线（只读复核）**：`81.71.129.36` `/healthz` `status=ok`、`mode=real`、钉钉 Stream `running=true`；`umm-app` Up healthy；另两个无关容器勿动。
-- **Git 本地提交（未 push）**：本轮改动已分 4 个本地提交（harness 规则/证据、文档、代码与测试、部署配置），工作区干净；`harness ci` 通过。未执行 push，未提交 `.env`/日志/数据库。
-- **钉钉 Outgoing 后端侧已就绪**：`POST /webhook/dingtalk` 路由可达，空报文正确返回 400「签名校验未通过」，验签逻辑生效；Stream 长连接在线。
-- **钉钉 Outgoing 平台侧未能由助手代配（阻塞）**：CU 两次启动/绑定钉钉桌面端均超时、窗口枚举失败；开放平台后台需扫码登录，内置浏览器无会话。需本人在钉钉客户端：进群「多平台消息统一管理」→ 群设置 → 机器人 → 选自定义机器人 → 开启 Outgoing，回调填 `http://81.71.129.36/webhook/dingtalk`；保存后群内 @机器人 验证入库与 Webhook 回群。注意：企业内部机器人 outgoing 官方要求公网 HTTPS 地址，当前为 HTTP 裸 IP，若后台拒收需补备案域名 + 反代。
-- **仍待人工/后台前置**：飞书外部成员单聊待对方发起过审；演示视频、两次纯净环境部署演练、模拟答辩需本人录制/复核。
-- **遗留技术缺口（非阻塞）**：网络超时/平台 429 响应码适配器级故障注入用例待补；文件消息发送、通讯录成员列表未实现。
+- **Harness 状态（已核验）**：`status` = **28/33**；门禁 G0=3/3、G1=4/4、G2=6/6、G3=6/6、G4=5/5、G5=3/5、G6=1/4。`harness validate`、`harness ci`、`harness pre-commit` 均通过；本地全量 **166 单测全绿**。
+- **本轮本地归档（未 push）**：verify 产生的证据与状态指针已提交 `8dd5483`，架构文档措辞补充已提交 `077ab40`；工作区干净。未提交 `.env`/日志/数据库；未执行 push。
+- **剩余 5 项解锁链（机器侧无可再解锁项）**：
+  - `DP-02`（人工，Must）：两次独立干净 Linux 环境从零部署演练，命令/日志/健康检查/时间记录完整，失败记录不删。当前唯一 Linux 是生产云主机，本地为 Windows，不满足「两次独立干净环境」；不可在同一台主机重复 venv 注水通过。
+  - `DP-03`（文档，被 DP-02 阻塞）：部署指南 `docs/deployment.md` 已含命令/故障排查/回滚，待上游解锁后 verify。
+  - `CL-02`（人工录 5~8 分钟闭环演示视频，ready=false，被 DP-02 阻塞）；`CL-03`（决赛文档 `docs/submissions/final-design.md` 已就绪，被 DP-03 阻塞）；`CL-04`（人工模拟答辩 + 兜底环境实测，ready=false，被 CL-02/CL-03 阻塞）。
+- **服务器基线（只读复核）**：`81.71.129.36` `/healthz` `status=ok`、`mode=real`、钉钉 Stream `running=true`、`received_count=0`（近 12h 无人 @，链路在线）；`umm-app` Up healthy；另两个无关容器 `mianmianmaster`/`mianmian-backend` 勿动。公网 POST 三平台 `/webhook/*` 空包均 400，路由可达、验签/解析拦截生效。
+- **钉钉 Outgoing 现状**：
+  - 后端就绪：`POST /webhook/dingtalk` 复用统一入口；验签兼容群机器人加签 SEC 与自建应用 appSecret（`timestamp\nsecret`，HmacSHA256→Base64，卡 1h 时间偏差）；`parse` 兼容 `atUsers` 兜底工号；出站三级降级（sessionWebhook → 机器人单聊 → 群 Webhook）。
+  - 平台侧未配，两个前置卡点：① 开放后台 `open-dev.dingtalk.com` 需本人钉钉扫码登录，内置浏览器无会话；② 官方要求消息接收地址为**公网可访问的 HTTPS 服务**，当前服务器仅 `:80` HTTP 裸 IP `81.71.129.36`，无备案域名、无 TLS 证书、无 nginx（已核：无 letsencrypt 证书、Caddy 仅反代 :80）。
+  - 风险提示：若把机器人从 Stream 切到 HTTP 模式，Stream 会停；HTTPS 地址不通时钉钉入站会中断，不能在未解决地址前贸然切换。
+- **Outgoing 可选路径（待用户拍板）**：
+  - A. 维持现状：钉钉入站走 Stream 长连接，内部群双向 + 单聊已闭环，已满足赛题层次 2/3 验证；HTTP Outgoing 作为备选链路保留。
+  - B. 提供已备案域名并解析到 `81.71.129.36`：我补 Caddy/443 自动证书反代，再在后台切 HTTP 回调并回测。
+  - C. 接受临时穿透域名（cpolar/ngrok 类）：可立即拿到临时 HTTPS 域名，但免费版域名随机轮换、稳定性有限，仅适合演示回测。
+- **仍待人工/外部触发**：飞书外部成员单聊待对方周林维发起并过审；演示视频、模拟答辩需本人录制/复核。
+- **遗留技术缺口（非阻塞）**：网络超时/平台 429 响应码适配器级故障注入用例待补；文件消息发送、通讯录成员列表接口未实现。
 
 ## 上一轮交接（2026-12-11 00:55 · 钉钉 Outgoing 代码已上线；待后台配回调地址并群内回测）
 
