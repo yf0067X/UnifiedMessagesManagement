@@ -5,7 +5,8 @@ WORKDIR /app
 # 依赖单独一层，改代码时不用重装依赖。
 # 生产镜像装 requirements-prod.txt：在基础依赖之上补 gunicorn。
 COPY requirements.txt requirements-prod.txt ./
-RUN pip install --no-cache-dir -r requirements-prod.txt
+# 腾讯云内网 PyPI 镜像（广州实例），境外直连过慢；离线环境去掉 -i 回退官方源。
+RUN pip install --no-cache-dir -i https://mirrors.cloud.tencent.com/pypi/simple -r requirements-prod.txt
 
 COPY . .
 

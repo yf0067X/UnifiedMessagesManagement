@@ -3,7 +3,8 @@ services:
     build: .
     container_name: umm-app
     ports:
-      - "8000:8000"
+      # 只绑回环：对外 80 由宿主机 Caddy 反代到这里（企微回调只认 80/443）；容器内仍监听 8000。
+      - "127.0.0.1:8000:8000"
     environment:
       UMM_MODE: ${UMM_MODE:-mock}
       UMM_HOST: 0.0.0.0
