@@ -1441,7 +1441,7 @@
       "depends_on": [
         "DP-01"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "两次使用独立干净环境",
         "命令、日志、健康检查和时间记录完整",
@@ -1457,7 +1457,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T05:20:58.014920+00:00",
+        "human_approved_by": "姚锋",
+        "record_path": ".harness/evidence/DP-02/result.json",
+        "record_sha256": "c33100c7ae303f4ce76074076ca1e2fd89d45106711b92569001ee2bf9a0160e",
+        "files": [
+          {
+            "path": "docs/deployment.md",
+            "sha256": "f0898a17b9e511cd392849654b236a739a776674645f32fdcb45af204c54eaa3"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "DP-03",
@@ -1471,7 +1483,7 @@
       "depends_on": [
         "DP-02"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "精确到每条命令",
         "新环境仅按文档即可复现",
@@ -1495,7 +1507,23 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T05:21:01.787143+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DP-03/result.json",
+        "record_sha256": "5c656a365daa1c8a3097b6484134d2cbb40569aeef5a93acd64f44aab51719bc",
+        "files": [
+          {
+            "path": "docs/deployment.md",
+            "sha256": "f0898a17b9e511cd392849654b236a739a776674645f32fdcb45af204c54eaa3"
+          },
+          {
+            "path": "docs/部署到公网服务器.md",
+            "sha256": "625c47da5a2c9be05cc0614c0ee223b49d2062c1243ceca3d3ff15e495d19b15"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "CL-01",
@@ -1585,7 +1613,7 @@
       "depends_on": [
         "DP-03"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "不超过 15 页",
         "含闭环、架构交互、接口、表结构、部署指南与 AI 集成说明",
@@ -1611,7 +1639,24 @@
           "python .harness/scripts/harness.py page-budget docs/submissions/final-design.md 15"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T05:21:01.983452+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/CL-03/result.json",
+        "record_sha256": "fbe481680728e424986e17589561bb1c2393c658a3f339c5623691e406fdcdaa",
+        "files": [
+          {
+            "path": "docs/submissions/final-design.md",
+            "sha256": "f95315185c993bbdc46309151973d37890a0e645e1aa2e5e90af5ae2b962d77c"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py page-budget docs/submissions/final-design.md 15",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "CL-04",

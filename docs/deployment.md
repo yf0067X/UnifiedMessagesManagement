@@ -33,7 +33,11 @@ python app.py
 | 系统 | Ubuntu 22.04.5 LTS |
 | Python | 3.12.11（`/opt/python3.12/bin/python3`，系统自带的 3.10 也能跑） |
 | 关键依赖 | Flask 3.1.3、gunicorn 27.0.1 |
-| 前置条件 | 只需 `python3`、`curl`、能访问 pypi；不需要 root，不需要数据库服务 |
+| 前置条件 | 只需 `python3`、`python3-venv`、`curl`、能访问 pypi；不需要 root，不需要数据库服务 |
+
+> **`python3-venv` 不是自带的**：Ubuntu 上 `python3 -m venv` 会报 `ensurepip is not available`，
+> 先 `sudo apt-get install -y python3-venv`（或对应版本的 `python3.12-venv`）。
+> 这条是 2026-12-11 第二次演练实际踩到后才补进文档的，缺了它照做必卡。
 
 ### 步骤
 
@@ -239,3 +243,124 @@ curl -s http://127.0.0.1:8000/healthz   # 期望 {"status":"ok",...}
 - **数据回滚**：用最近一次 `.backup` 快照替换 `data/umm.db`；回滚前先备份当前库，避免覆盖丢失。
 - **配置回滚**：`.env` 改动先备份再改；回滚时恢复上一版 `.env` 并重启会话才生效。
 - **不可回滚项**：平台侧已发出的消息、外部群成员关系、已发布的应用版本无法由后端撤销，需在对应开放平台后台手动处理。
+
+---
+
+## 七、两次独立环境从零部署演练（2026-12-11）
+
+对应任务 DP-02：**两次使用独立干净环境**，命令、日志、健康检查和时间记录完整，**失败记录不删除**。
+两台机器互不共享文件系统、不共享虚拟环境、不共享数据库，各自从同一个发布包解压开始，按第二节的命令走完。
+
+### 演练环境与物料
+
+| 项 | 演练一 | 演练二 |
+|---|---|---|
+| 主机 | 云主机（Linux 容器化实例，4C） | 腾讯云轻量 `81.71.129.36`（与生产同一台物理机，但**独立目录 / 独立 venv / 独立空库 / 独立端口**） |
+| 系统 | Ubuntu 22.04.5 LTS | Ubuntu 24.04.4 LTS |
+| 内核 | 6.6.95.bck.4-rc6-amd64 | 腾讯云标准内核 |
+| Python | 3.12.11 | 3.12.3 |
+| 部署目录 | `~/drill-a` | `/tmp/drill-b` |
+| 监听端口 | `127.0.0.1:8101` | `127.0.0.1:8102` |
+| 源码提交 | `114bda4` | `48e4e70` |
+| 发布包 SHA-256 | `5af2158dce9e29c5ccd798f637846f6aadbb42a294685938720b3a91537cd72d` | `70860840ab1592a9ea0a9f71d0e364a936f3ed46e31a1f00981169eacd4b0b46` |
+| 演练窗口（UTC） | 04:59:05 → 05:01:47 | 05:07:24 → 05:17:14 |
+
+发布包统一用 `git archive --format=tar.gz -o pkg.tar.gz HEAD` 从提交导出，不含 `.env`、`data/`、`.venv`。
+
+### 执行命令（两台机器相同）
+
+```bash
+mkdir -p <dir> && cd <dir>
+tar -xzf pkg.tar.gz && sha256sum pkg.tar.gz        # 校验包完整性
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-prod.txt
+python -m unittest discover -s tests                # 全量单测
+cp .env.example .env
+sed -i 's/^UMM_USER=.*/UMM_USER=demo/; s/^UMM_PASSWORD=.*/UMM_PASSWORD=demo1234/' .env
+echo "UMM_SECRET_KEY=$(head -c 24 /dev/urandom | base64)" >> .env
+gunicorn -k gthread -w 1 --threads 8 --graceful-timeout 10 -b 127.0.0.1:<port> "app:create_app()"
+curl -s http://127.0.0.1:<port>/healthz
+```
+
+时间点用 `date -u +%Y-%m-%dT%H:%M:%SZ` 打在每一步前后，下面是实际输出摘录。
+
+### 演练一结果（`114bda4`，:8101）
+
+| 检查项 | 结果 |
+|---|---|
+| 发布包解压 | 22 个顶层条目，`app.py` / `requirements-prod.txt` / `tests/` 齐全 |
+| venv 创建 + 依赖安装 | 04:59:21 → 05:00:13，Flask 3.1.3 / cryptography 51.0.1 / dingtalk-stream 0.24.3 / gunicorn 27.0.1 |
+| 全量单测 | **166 个用例，2 个 ERROR**（见下方失败记录 1） |
+| 服务启动 | 05:00:58 起，`Listening at: http://127.0.0.1:8101` |
+| `/healthz` | 200，`status=ok`、`mode=mock`、`dingtalk_stream.missing` 正确提示缺 Key/Secret |
+| 登录 | `{"ok":true,"user":"demo"}` |
+| 首页 | 200，12725 字节，待办、会话、徽标节点都在 |
+| 模拟收消息 | `{"result":"accepted","status":"stored"}`，会话数 2 |
+| 非法平台 `bad_platform` | 400 |
+| 未签名回调（mock 模式） | 403 |
+| SSE | `retry: 3000` 正常下发 |
+| 幂等 | 重复推送返回 `{"result":"duplicate"}` |
+| 重启持久化 | 停服后重启，`messages=3`、`todos=1` 仍在 |
+
+### 演练二结果（`48e4e70`，:8102）
+
+| 检查项 | 结果 |
+|---|---|
+| venv 创建 | 首次失败（见失败记录 2），装 `python3.12-venv` 后 05:08:47 通过 |
+| 依赖安装 | 05:08:53 → 05:09:01，版本与演练一一致 |
+| 全量单测 | **166 个用例全部通过，14.353s**（修复后） |
+| 服务启动 | 05:10:23 起，`Listening at: http://127.0.0.1:8102` |
+| `/healthz` | 200，`status=ok`、`mode=mock` |
+| 登录 / 首页 | `{"ok":true,"user":"demo"}` / 200，12725 字节 |
+| 模拟收消息 | `stored`，会话数 1 |
+| 非法平台 / 未签名回调 | 400 / 403 |
+| SSE | `retry: 3000` |
+| 重启持久化 | 干净重启后 `conversations=1` 仍在，健康检查正常 |
+| 生产主服务影响 | `umm-app` 始终 `Up (healthy)`，钉钉 Stream `running=true`，未受影响 |
+
+### 失败记录（按规则保留，不删除）
+
+**失败 1：干净环境单测 2 个 ERROR——测试对本地 `.env` 有隐式依赖。**
+
+```
+ERROR: test_default_chat_id (test_adapters.FeishuSendIdTest.test_default_chat_id)
+  self.assertIn("receive_id_type=chat_id", captured["url"])
+KeyError: 'url'
+ERROR: test_open_id_when_flagged (test_adapters.FeishuSendIdTest.test_open_id_when_flagged)
+  self.assertIn("receive_id_type=open_id", captured["url"])
+KeyError: 'url'
+Ran 166 tests in 11.250s
+FAILED (errors=2)
+```
+
+根因：`FeishuSendIdTest` 只把 `webhook_url` 置空，没管 `config.MODE`。本机开发目录有 `.env`（`UMM_MODE=real`），`send()` 会走到 `_post`；干净环境没有 `.env`，`MODE` 默认 `mock`，`send()` 在 mock 分支直接返回，`_post` 从未被调用，`captured["url"]` 自然不存在。
+这不只是测试写得脆，更说明**测试通过与否取决于运行目录里有没有 `.env`**，换机器就翻车。
+修复（提交 `48e4e70`）：`setUp` 里保存并把 `config.MODE` 钉成 `real`，`tearDown` 还原。演练二在同样没有 `.env` 的环境里跑，166 全绿，证明修复有效。
+
+**失败 2：`python3 -m venv` 失败——系统缺 `python3.12-venv`。**
+
+```
+The virtual environment was not created successfully because ensurepip is not
+available.  On Debian/Ubuntu systems, you need to install the python3-venv
+package using the following command:  apt install python3.12-venv
+```
+
+生产机一直用 Docker 跑，从没在宿主机建过 venv，所以这个依赖缺失一直没暴露。
+处理：`sudo apt-get install -y python3.12-venv` 后重建 venv 通过。
+**已据此修文档**：第二节的前置条件补上 `python3-venv`，否则照着文档做的人会卡在这里。
+
+**失败 3：重启时端口占用——误杀 worker 而非 master。**
+
+```
+[ERROR] connection to ('127.0.0.1', 8102) failed: [Errno 98] Address already in use
+[ERROR] Connection in use: ('127.0.0.1', 8102)
+[ERROR] Can't connect to ('127.0.0.1', 8102)
+```
+
+`ss` 输出里 worker 进程排在前面，按第一个 PID kill 掉的是 worker；master 立刻补起新 worker，端口仍被占，新 master 起不来。
+这与第五节「重启报 Address already in use」是同一个坑，实测再次复现。
+正确处理：**kill master（`ps -ef` 里带 `--graceful-timeout` 的那个父进程），等端口释放再起**；上面的「干净重启」就是按这个顺序做的，重启后数据完好。
+
+### 结论
+
+两次独立环境都能仅按本文档从零起服务，健康检查、登录、收发、重启持久化全部通过；过程中暴露的 3 个问题已分别修复并回写文档，失败记录按规则保留。

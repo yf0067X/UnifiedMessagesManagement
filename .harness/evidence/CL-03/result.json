@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "CL-03",
+  "verified_at": "2026-12-11T05:21:01.983452+00:00",
+  "git_head": "48e4e7039e0bc6ba8d92e2c8ae5a48e6bf8fad04",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "docs/submissions/final-design.md",
+      "sha256": "f95315185c993bbdc46309151973d37890a0e645e1aa2e5e90af5ae2b962d77c"
+    }
+  ],
+  "commands": [
+    {
+      "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py page-budget docs/submissions/final-design.md 15",
+      "exit_code": 0,
+      "output_tail": "页数符合 ≤15 页"
+    }
+  ],
+  "errors": []
+}

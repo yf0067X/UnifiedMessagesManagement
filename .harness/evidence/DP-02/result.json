@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "DP-02",
+  "verified_at": "2026-12-11T05:20:58.014920+00:00",
+  "git_head": "48e4e7039e0bc6ba8d92e2c8ae5a48e6bf8fad04",
+  "passed": true,
+  "human_approved_by": "姚锋",
+  "files": [
+    {
+      "path": "docs/deployment.md",
+      "sha256": "f0898a17b9e511cd392849654b236a739a776674645f32fdcb45af204c54eaa3"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}
