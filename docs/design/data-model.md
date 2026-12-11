@@ -32,7 +32,9 @@
                                 └────────────────┘
 ```
 
-三张表，没有外键约束（SQLite 默认不开启 `foreign_keys`，靠应用层保证）。`todos.message_id` 指向 `messages.id`，`todos.id` 与之一致，便于两条线互相追溯。
+三张表（外加出站 `replies`），没有外键约束（SQLite 默认不开启 `foreign_keys`，靠应用层保证）。`todos.message_id` 指向 `messages.id`，`todos.id` 与之一致，便于两条线互相追溯。
+
+**会话 conversations 是派生视图，不落独立表。** 会话列表由 `messages` 与 `replies` 按 `(platform, conversation_id)` 聚合得出（见 `store.list_conversations` / `list_outbound_conversations`），不单独建 `conversations` 表；会话名、成员等冗余字段随最新一条消息回写，演示量级下避免再维护一份易不一致的会话主数据。
 
 ## 表设计要点
 
