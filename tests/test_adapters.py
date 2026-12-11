@@ -201,14 +201,22 @@ class ChatTypeParseTest(unittest.TestCase):
 
 
 class FeishuSendIdTest(unittest.TestCase):
-    """飞书出站收件人类型：标记按人就用 open_id，否则按会话 chat_id。"""
+    """飞书出站收件人类型：标记按人就用 open_id，否则按会话 chat_id。
+
+    setUp 里必须自己把 MODE 钉成 real：默认值取决于运行环境有没有 .env。
+    本机开发目录有 .env（real）能过，干净 Linux 上没有 .env 就是 mock，
+    send() 会在 mock 分支直接返回，_post 根本不被调用，断言随之 KeyError。
+    """
 
     def setUp(self):
         self._orig_webhook = config.FEISHU.get("webhook_url", "")
+        self._orig_mode = config.MODE
         config.FEISHU["webhook_url"] = ""
+        config.MODE = "real"
 
     def tearDown(self):
         config.FEISHU["webhook_url"] = self._orig_webhook
+        config.MODE = self._orig_mode
 
     def _capture(self):
         captured = {}
