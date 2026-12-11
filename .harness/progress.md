@@ -2,7 +2,44 @@
 
 > 本文件只记录导航信息。唯一任务状态见 `feature_list.json`；唯一验收结论见验证命令与 evidence。
 
-## 当前交接（2026-12-08 19:33）
+## 当前交接（2026-12-11 · Harness 规则与交付文档已补齐；全链等待人工批准解锁）
+
+- **本轮机器侧已完成（已核验）**：
+  - 验证规则：19 个 ready=false 任务已补齐 `files/commands` 规则；人工任务保持 `ready=false`，未代填批准人。`harness validate`、`harness ci` 均通过；本地全量 **166 单测全绿**。
+  - 交付文档：初赛精简版 `docs/submissions/preliminary-design.md`（≤10 页，page-budget 通过）；决赛完整版 `docs/submissions/final-design.md`（≤15 页，含闭环/架构/接口/表结构/部署/AI 降级说明）；部署指南 `docs/deployment.md` 补「故障排查与回滚」；QA 记录 `docs/testing/edge-cases.md`、`docs/testing/e2e-walkthrough.md`。
+  - 已归档登记：仅 `PREP-02`（账号配置 Checklist）verify 通过；其余非人工任务虽规则就绪，但依赖上游未过，verify 必失败，非代码问题。
+- **唯一硬阻塞（需本人，AI 不可代填）**：`PREP-01`（组队报名锁定赛题 A）、`PREP-03`（至少一平台真实收发连通证据）为人工批准任务。解锁需本人提供真实批准人姓名，再跑 `harness verify PREP-01 --human-approved-by <姓名>`、`harness verify PREP-03 --human-approved-by <姓名>`；上游通过后 G1→G2→G3 才可逐个 verify。
+- **服务器基线（只读复核）**：`81.71.129.36` `/healthz` `status=ok`、`mode=real`、钉钉 Stream `running=true`；`umm-app` Up healthy；另两个无关容器勿动。
+- **仍待人工/后台前置**：钉钉 Outgoing 后台开 Outgoing 并填回调 `http://81.71.129.36/webhook/dingtalk` 后群内回测；飞书外部成员单聊待对方发起过审；演示视频、两次纯净环境部署演练、模拟答辩需本人录制/复核。
+- **遗留技术缺口（非阻塞）**：网络超时/平台 429 响应码适配器级故障注入用例待补；文件消息发送、通讯录成员列表未实现。
+
+## 上一轮交接（2026-12-11 00:55 · 钉钉 Outgoing 代码已上线；待后台配回调地址并群内回测）
+
+- **服务端基线（已核验）**：腾讯云 `81.71.129.36`，`/healthz` `status=ok`、`mode=real`、钉钉 Stream `running=true`；容器 `umm-app` Up healthy；生产库 `messages.chat_type` 补列迁移已生效。
+- **飞书层次 2 外部群双向闭环已实测通过**：个人实名认证完成、版本 1.0.3 对外共享两项已开并审批上线；外部群「多平台消息统一管理」（yf + 周林维）已拉机器人；入站入库、`service.reply()` 完整状态机 replied、群内两条回复可见。明细见验收文档第二十二节。
+- **钉钉 Outgoing 入站：代码 + 部署已完成**：`adapters/dingtalk.py` 入站验签按官方修正（`stringToSign=timestamp+"\n"+secret`，HmacSHA256→Base64），密钥 `webhook_secret`(SEC) 优先、`app_secret` 兜底；`parse` 兼容 `atUsers` 兜底工号；入站复用通用 `POST /webhook/dingtalk` → `service.receive()`。改动已同步服务器并 `docker compose up -d --build` 重启，容器内新代码已核对；Webhook 出站隔离自测 `ok=True/channel=webhook`。本地全量 **166 单测全绿**。
+- **钉钉未完成（下一动作）**：在持有该自定义机器人的群后台开启 Outgoing，POST 地址填 `http://81.71.129.36/webhook/dingtalk`；群内 @自定义机器人，验证后端入库（`chat_type=group`）后从统一入口回复走 Webhook 回群，形成双向闭环证据。
+- **未完成 / 待外部触发**：飞书层次 3 外部用户单聊——开关已开，首次单聊默认需所有者审核；我方无外部成员 `open_id`，待周林维在其飞书发起单聊、过审后再实测按人定向收发。
+- **平台边界（不变）**：钉钉企业内部机器人仅内部群；企微机器人进不了外部客户群，外部客户群双向无官方 API；个人微信无官方接口不做。
+- **代码侧已具备**：层次 2 入站归群 / 出站回群 / 前端群标识；层次 3 被动按人收发 + 主动发起私聊。本轮改动与测试明细见 `docs/验收记录-功能测试.md` 第二十三节。
+- **遗留**：文件消息发送未实现；通讯录成员列表接口未做（主动发起需手填平台标识）。
+- 更早交接：飞书外部群闭环见第二十二节；钉钉群聊闭环、飞书对外共享排查、三平台外部群能力对照见第二十一节；公网回调与三平台双向复测见第十九/二十节。
+
+## 上一轮交接（2026-12-10 13:40 · 公网回调已配置，待真实收发复测）
+
+- **服务器**：腾讯云轻量 `81.71.129.36`（实例 `lhins-6ygsx2jv`，广州，4C4G/40G），Ubuntu 24.04，Docker 29.1.3 + compose v2.40.3；SSH 免密 `ubuntu@81.71.129.36`（本机私钥 `~/.ssh/id_ed25519`，本机重启后 ssh 不在 PATH，须用完整路径 `C:\Windows\System32\OpenSSH\ssh.exe`/`scp.exe`）。
+- **部署形态**：源码在服务器 `~/umm`；compose 服务 `app`/容器 `umm-app`，gunicorn `-k gthread -w 1 --threads 8`，卷 `./data:/app/data`，`restart: unless-stopped`；容器端口 `127.0.0.1:8000:8000`（只绑回环）。宿主机 Caddy（系统服务）监听 `*:80` 反代到 `127.0.0.1:8000`；Caddyfile 备份 `/etc/caddy/Caddyfile.bak.20261208`，模板见本地 `scripts/Caddyfile.deploy`。
+- **服务端健康（已核验）**：公网 `http://81.71.129.36/healthz` 200，`mode=real`，`dingtalk_stream.running=true`；容器 Up healthy。容器内探活三平台 `_get_token()` 全部 `token_ok=True`（飞书 tenant_access_token、企微 access_token、钉钉 access_token 凭证均有效）。公网 POST `/webhook/feishu` 的 url_verification 正确回显 challenge。
+- **后台回调（已保存、校验通过）**：
+  1. 企微自建应用（AgentId 1000002，appid 5629500316814529）：API 接收消息 URL 已改为 `http://81.71.129.36/webhook/wecom`，保存后回汇总页，echostr 校验通过；Token / EncodingAESKey 未动。
+  2. 飞书自建应用（App ID cli_ab9d43be15f85bf7）：事件配置「将事件发送至开发者服务器」，请求地址已改为 `http://81.71.129.36/webhook/feishu`，保存通过 url_verification；已订阅事件 `im.message.receive_v1`（接收消息 v2.0），权限已开通。回调配置 tab（卡片交互）保持默认长连接，未使用。
+  3. 钉钉走 Stream 长连接出站，无需公网回调，已在线。
+- **三平台双向复测已闭环（2026-12-10 21:45）**：三端各发一条「测试」均入库；飞书 `channel=app`、钉钉 `channel=session`、企微 `channel=app` 出站均 `result=replied`，用户在三端客户端确认收到回信。企微出站首遇 `60020`（可信 IP 白名单不含服务器出口），在后台「企业可信IP」追加 `81.71.129.36` 后成功。复测证据见 `docs/验收记录-功能测试.md` 第十九节；飞书/企微接入指南已同步公网现状。
+- **遗留（非阻塞）**：企微那条入站消息因首次失败被置 `dead`，二次 followup 已送达但不回写原消息终态；文件消息发送未实现；群消息入站本轮未单独复测；公网 IP 直连无备案域名，后续若平台收紧需补域名 + 反代。
+- **新需求规划（未开工）**：用户希望从应用/机器人身份扩展为「以本人身份接入、监测真人消息并真实回复」。能力边界与分阶段改造路线见 `docs/用户身份接入改造设计.md`；结论：出站真人身份飞书可行（OAuth + `im:message.send_as_user`）、钉钉部分可行待实测、企微受限；入站真人私聊无官方实时通道，只能合规历史拉取/会话存档；个人微信外挂不做。第一阶段建议先做飞书用户身份出站样板。
+- **风险/注意**：企微后台提示回调需备案主体关联域名；本次公网 IP 直连保存已通过校验，但后续若平台收紧需评估自有域名 + 反代。境内服务器绑域名对外 Web 服务需 ICP 备案。旧临时隧道域名（tunnelmole/cpolar）均已失效，与本次公网链路无关。
+
+## 上一轮交接（2026-12-08 19:33）
 
 - 企微真实双向收发闭环已打通：后台回调 URL 已改为 `https://rtxqer-ip-163-125-126-86.tunnelmole.net/webhook/wecom` 并保存成功（echostr 校验 200）。
 - 实测证据：入站 19:31:41 `event_id=7716894307571137627`（YaoFeng「测试」）隧道 POST 200 后入库；出站 19:32:52 会话级回复 `channel=app`，企微返回 msgid，成员会话内可见。

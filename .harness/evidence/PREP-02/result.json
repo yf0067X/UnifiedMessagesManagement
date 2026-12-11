@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "PREP-02",
+  "verified_at": "2026-12-11T04:14:27.269755+00:00",
+  "git_head": "8c63cda820d0011aa7dc59035561b687eadf6a2b",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "docs/accounts/checklist.md",
+      "sha256": "0bfaed429e2d0756cbc0a80a9b374ffbd00ef65f6d4b04e43d659eb4d867254e"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}
