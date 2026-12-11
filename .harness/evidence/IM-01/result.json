@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "task_id": "IM-01",
+  "verified_at": "2026-12-11T04:32:30.230323+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "requirements.txt",
+      "sha256": "3dcc796a8ef1cc0c53c7f1e74ee8ca7ec309f4488e5a6c413744f419a350dcca"
+    },
+    {
+      "path": ".env.example",
+      "sha256": "69d11ac1fce573e4a24cdeacabeb81bd885b960790ec3986054aad17b53c660b"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "20fb4da6b0382e27ec18bbb84475af27b88688b8a8b2b1a1350935f76abf2585"
+    }
+  ],
+  "commands": [
+    {
+      "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+      "exit_code": 0,
+      "output_tail": "[dingtalk-stream] 未启动：缺 DINGTALK_APP_KEY / DINGTALK_APP_SECRET。这里要企业内部应用的 ClientID 和 ClientSecret，不是群自定义机器人的 Webhook，两者不是一回事。\n......................................................................................................................................................................\n----------------------------------------------------------------------\nRan 166 tests in 12.737s\n\nOK"
+    }
+  ],
+  "errors": []
+}

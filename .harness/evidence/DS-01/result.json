@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "DS-01",
+  "verified_at": "2026-12-11T04:31:50.758974+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "docs/design/architecture.md",
+      "sha256": "15664cac9d397eabc041385a1d2a334d7672a24af0f37297b71afd6890e7cdd5"
+    },
+    {
+      "path": "docs/design/adr/0001-technology-stack.md",
+      "sha256": "1805e35e19b7b6fa6183955e23ccbfecfa0a828a81308de93775e8ec98dee3b1"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

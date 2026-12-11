@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "task_id": "QA-02",
+  "verified_at": "2026-12-11T04:35:50.114044+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "tests/test_dead_letter.py",
+      "sha256": "ba134f10d7d1a21be2778696ae3b4f3f504f7c6fdd3ef1c12776e74359d2e845"
+    },
+    {
+      "path": "tests/test_token_refresh.py",
+      "sha256": "00121e7e16cc2abb90b7df67e5c2eb36cfff02ba1e3903ddfb3bd29cc8757ced"
+    },
+    {
+      "path": "tests/test_app_api.py",
+      "sha256": "bf731fd73533ec071651f7f6108326fb7e96c1261f973e1d6abe01cd4c50dbf9"
+    },
+    {
+      "path": "docs/testing/edge-cases.md",
+      "sha256": "0567b959cb2f45ee30f7352100c32bd29723a731168e93a4532fd2b788b4f378"
+    }
+  ],
+  "commands": [
+    {
+      "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+      "exit_code": 0,
+      "output_tail": "[dingtalk-stream] 未启动：缺 DINGTALK_APP_KEY / DINGTALK_APP_SECRET。这里要企业内部应用的 ClientID 和 ClientSecret，不是群自定义机器人的 Webhook，两者不是一回事。\n......................................................................................................................................................................\n----------------------------------------------------------------------\nRan 166 tests in 12.193s\n\nOK"
+    }
+  ],
+  "errors": []
+}

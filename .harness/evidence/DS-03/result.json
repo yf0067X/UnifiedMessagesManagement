@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "DS-03",
+  "verified_at": "2026-12-11T04:31:59.792723+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "docs/design/state-machine.md",
+      "sha256": "9da88f217b329430308ab9b77f36710daa661eacafa5604e8ef380fb9699bc9d"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "IM-04",
+  "verified_at": "2026-12-11T04:34:37.518095+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": "姚锋",
+  "files": [
+    {
+      "path": "adapters/dingtalk.py",
+      "sha256": "ef622a86d7db03fe16fcd2f7efcc46a452ca5aeaae3d0da48077e008ebc92ae3"
+    },
+    {
+      "path": "adapters/dingtalk_stream.py",
+      "sha256": "568b245aa73f88824d50cccdf0366d5293431d2c63a5b750726d93c46271751b"
+    },
+    {
+      "path": "docs/验收记录-功能测试.md",
+      "sha256": "fb528d34ad1dff81a48c2b6d0f000b70448db1f5f81ac955e4659d66be9741f2"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "IM-07",
+  "verified_at": "2026-12-11T04:37:01.608137+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "adapters/wecom.py",
+      "sha256": "fa64e83fa6e2f8de83e59deb0b7afcf8cde9af70db047caf4ec2343ad715f9d4"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

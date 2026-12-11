@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "IM-05",
+  "verified_at": "2026-12-11T04:33:18.647036+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "web/templates/index.html",
+      "sha256": "75df5430776e6090e7ff4901e72b60f31d07602e295a408955a4ffad1936379d"
+    },
+    {
+      "path": "web/static/app.js",
+      "sha256": "2a30a616462f4b29c688939a183d50cbdbb18c0679fb1254573f3f325d4d8d4b"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

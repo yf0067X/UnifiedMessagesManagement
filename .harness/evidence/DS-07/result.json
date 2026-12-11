@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "DS-07",
+  "verified_at": "2026-12-11T04:32:19.497863+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "docs/submissions/preliminary-design.md",
+      "sha256": "01dee6c8d4d7f2696532f2910f22801ba54f6d373eb2d5c5ee8a3dc3db2a325f"
+    }
+  ],
+  "commands": [
+    {
+      "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py page-budget docs/submissions/preliminary-design.md 10",
+      "exit_code": 0,
+      "output_tail": "页数符合 ≤10 页"
+    }
+  ],
+  "errors": []
+}

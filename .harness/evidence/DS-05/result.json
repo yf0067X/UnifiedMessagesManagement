@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "DS-05",
+  "verified_at": "2026-12-11T04:32:09.177079+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "contracts/openapi.json",
+      "sha256": "6bca231afc037a6e4457e3041e10b88aaa2b1db66f6549fa1a93030d24e58e8b"
+    }
+  ],
+  "commands": [
+    {
+      "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py openapi contracts/openapi.json",
+      "exit_code": 0,
+      "output_tail": "OpenAPI 校验通过: contracts/openapi.json"
+    }
+  ],
+  "errors": []
+}

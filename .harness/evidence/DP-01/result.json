@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "DP-01",
+  "verified_at": "2026-12-11T04:36:27.685405+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "Dockerfile",
+      "sha256": "514d16bd95fe7e7ab28dc55a61e16b4603ae60d4aba7c7be75a1dee1d3df150c"
+    },
+    {
+      "path": "docker-compose.yml",
+      "sha256": "339672ee34a7e4a0b29c019d1dab9463707c85fcd98358945187284dda0084ae"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

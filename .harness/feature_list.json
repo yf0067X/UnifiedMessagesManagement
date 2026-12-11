@@ -13,7 +13,7 @@
       "due": "2026-11-13",
       "human_required": true,
       "depends_on": [],
-      "passes": false,
+      "passes": true,
       "dod": [
         "报名与抽签结果已确认",
         "赛题 A 锁定且可追溯"
@@ -32,7 +32,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:02.841111+00:00",
+        "human_approved_by": "姚锋",
+        "record_path": ".harness/evidence/PREP-01/result.json",
+        "record_sha256": "e4445b3f712fc7565d8d542dbd8dd019a31761cb997b22ff35a6ae11612e0466",
+        "files": [
+          {
+            "path": ".harness/evidence/PREP-01/confirmation.md",
+            "sha256": "49ce430f14f3486b1fcef38b4b91a89ff9e4f0040c95ad8584934c5a12e787a1"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "PREP-02",
@@ -92,7 +104,7 @@
       "depends_on": [
         "PREP-02"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "至少飞书具备接收与发送成功证据",
         "其他平台状态在 manifest 中如实记录",
@@ -111,7 +123,24 @@
           "python .harness/scripts/harness.py connectivity"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:07.677749+00:00",
+        "human_approved_by": "姚锋",
+        "record_path": ".harness/evidence/PREP-03/result.json",
+        "record_sha256": "b22fe560db7c066aa5eaef16441efba819d7d38a6f4860bd378172e36e62822f",
+        "files": [
+          {
+            "path": ".harness/evidence/PREP-03/manifest.json",
+            "sha256": "2e6458f286ff87b101c5b8591ee34f690efd20d6afa5b3ee3bee65e633637140"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py connectivity",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "RA-01",
@@ -125,7 +154,7 @@
       "depends_on": [
         "PREP-01"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "收、展、处理、发、状态回流各环节均有输入、处理、输出与异常分支"
       ],
@@ -145,7 +174,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:17.673087+00:00",
+        "human_approved_by": "姚锋",
+        "record_path": ".harness/evidence/RA-01/result.json",
+        "record_sha256": "61abc2d4c9000538d40cd334df0273e1002ff39d922d2584a2ede50c3e0cfb9e",
+        "files": [
+          {
+            "path": "docs/需求分析文档.md",
+            "sha256": "3185f0b453494684454b9f103db97c43e2adb3c6dc431fd5e594b5e3b71c9429"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "RA-02",
@@ -159,7 +200,7 @@
       "depends_on": [
         "RA-01"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "Must 覆盖赛题四项功能与闭环",
         "Should、Could、Won't 分级明确",
@@ -182,7 +223,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:22.341604+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/RA-02/result.json",
+        "record_sha256": "d3758055ef7f9d3b8179b36e5f65b48a6af1df6756b251a19b722ca2593fa937",
+        "files": [
+          {
+            "path": "docs/需求分析文档.md",
+            "sha256": "3185f0b453494684454b9f103db97c43e2adb3c6dc431fd5e594b5e3b71c9429"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "RA-03",
@@ -196,7 +249,7 @@
       "depends_on": [
         "RA-02"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "限流、Token、幂等、密钥、认证等 NFR 有阈值和验证方式",
         "初赛与决赛 gating 范围见执行计划"
@@ -219,7 +272,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:25.949798+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/RA-03/result.json",
+        "record_sha256": "a5219c5686bab1595172bd5161e4476fd16193529039a38516dc19b43cc1fb95",
+        "files": [
+          {
+            "path": "docs/需求分析文档.md",
+            "sha256": "3185f0b453494684454b9f103db97c43e2adb3c6dc431fd5e594b5e3b71c9429"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "RA-04",
@@ -234,7 +299,7 @@
         "RA-02",
         "RA-03"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "技术、数据、时间三维论证",
         "主要难点与风险有量化及应对",
@@ -257,7 +322,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:29.842580+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/RA-04/result.json",
+        "record_sha256": "4b8033e93aacd6917ea738542a5a6d384bf28f0abf7235e96471d6f31820e478",
+        "files": [
+          {
+            "path": "docs/需求分析文档.md",
+            "sha256": "3185f0b453494684454b9f103db97c43e2adb3c6dc431fd5e594b5e3b71c9429"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "DS-01",
@@ -271,7 +348,7 @@
       "depends_on": [
         "RA-04"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "适配器边界清晰",
         "新增平台不改核心",
@@ -299,7 +376,23 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:50.758974+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DS-01/result.json",
+        "record_sha256": "1dd63b44dfb86ae8bb533e1a07f0fa5a13439e605bdf7a37a1e0ab8b1f131d28",
+        "files": [
+          {
+            "path": "docs/design/architecture.md",
+            "sha256": "15664cac9d397eabc041385a1d2a334d7672a24af0f37297b71afd6890e7cdd5"
+          },
+          {
+            "path": "docs/design/adr/0001-technology-stack.md",
+            "sha256": "1805e35e19b7b6fa6183955e23ccbfecfa0a828a81308de93775e8ec98dee3b1"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "DS-02",
@@ -313,7 +406,7 @@
       "depends_on": [
         "DS-01"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "覆盖双平台主流消息类型映射",
         "含 id、platform、sender、content、msg_type、status、reply_to、version",
@@ -337,7 +430,24 @@
           "python .harness/scripts/harness.py json contracts/message.schema.json"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:55.434115+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DS-02/result.json",
+        "record_sha256": "bc8573127c09175767f51b7e7b778cb24127ae3b5b35c3ca0e198ddfe85123bf",
+        "files": [
+          {
+            "path": "contracts/message.schema.json",
+            "sha256": "5034707ae341cca3efe4e645bef6d725b9404a7760b82ef71a3fd8182b666b01"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py json contracts/message.schema.json",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "DS-03",
@@ -351,7 +461,7 @@
       "depends_on": [
         "DS-02"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "覆盖正常流转与 parse_failed、send_failed、dead、ignored",
         "Adapter 不直接改写业务状态"
@@ -373,7 +483,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:31:59.792723+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DS-03/result.json",
+        "record_sha256": "4a3b04c386a382dae2cc1989c4925d331af748be5b1a58662f01f3232ca09caf",
+        "files": [
+          {
+            "path": "docs/design/state-machine.md",
+            "sha256": "9da88f217b329430308ab9b77f36710daa661eacafa5604e8ef380fb9699bc9d"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "DS-04",
@@ -387,7 +509,7 @@
       "depends_on": [
         "DS-02"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "覆盖 messages、conversations、platform_accounts、todo_items、sync_status",
         "含去重键、状态回流查询与索引"
@@ -414,7 +536,23 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:32:04.636777+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DS-04/result.json",
+        "record_sha256": "5a544f2e68e79227053644fb122cda52373a7e32e8b820d454f2ca8fdd14b28b",
+        "files": [
+          {
+            "path": "docs/design/data-model.md",
+            "sha256": "200c193855f331dd995bae197a837e2fa8ceb98afd43802a45666c55b992e54c"
+          },
+          {
+            "path": "contracts/schema.sql",
+            "sha256": "7f19a14041face31aa0c4a0c1723c6521df7fdc3b96f5aa87a02a970d0b30b01"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "DS-05",
@@ -428,7 +566,7 @@
       "depends_on": [
         "DS-02"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "请求、响应、错误码完整",
         "可生成 Mock",
@@ -450,7 +588,24 @@
           "python .harness/scripts/harness.py openapi contracts/openapi.json"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:32:09.177079+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DS-05/result.json",
+        "record_sha256": "7b938d3ccd718780f80697b302feeb2d3c24c062ae3dd8c9b34b29b6195efc9d",
+        "files": [
+          {
+            "path": "contracts/openapi.json",
+            "sha256": "6bca231afc037a6e4457e3041e10b88aaa2b1db66f6549fa1a93030d24e58e8b"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py openapi contracts/openapi.json",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "DS-06",
@@ -464,7 +619,7 @@
       "depends_on": [
         "DS-05"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "覆盖消息流、待办、处理、回复、状态查看",
         "断线与失败状态可见"
@@ -485,7 +640,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:32:14.210810+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DS-06/result.json",
+        "record_sha256": "72d248d32a450325ac4778d58933fd569a98b8a1870de1ba09cbfaad6f07c772",
+        "files": [
+          {
+            "path": "docs/design/ui-prototype.md",
+            "sha256": "18af6498cee0e9de12b40a936554d4ccb2f56886372b8daface26aa6f724639d"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "DS-07",
@@ -503,7 +670,7 @@
         "DS-04",
         "DS-05"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "不超过 10 页",
         "含闭环流程图、架构图、核心接口、关键表结构",
@@ -528,7 +695,24 @@
           "python .harness/scripts/harness.py page-budget docs/submissions/preliminary-design.md 10"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:32:19.497863+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DS-07/result.json",
+        "record_sha256": "6cb63e46ba2dfb3cb163afb74058991116fb13c379c1f16e1bb42f842d5de632",
+        "files": [
+          {
+            "path": "docs/submissions/preliminary-design.md",
+            "sha256": "01dee6c8d4d7f2696532f2910f22801ba54f6d373eb2d5c5ee8a3dc3db2a325f"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py page-budget docs/submissions/preliminary-design.md 10",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "IM-01",
@@ -542,7 +726,7 @@
       "depends_on": [
         "DS-01"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "纯净 checkout 可一键启动",
         "lint 与 Harness CI 通过",
@@ -566,7 +750,32 @@
           "python -m unittest discover -s tests"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:32:30.230323+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/IM-01/result.json",
+        "record_sha256": "c3bfda2f01bcf9502e01fb8fe7b71cf9e8e385938d166505a9fc96f11bf548d9",
+        "files": [
+          {
+            "path": "requirements.txt",
+            "sha256": "3dcc796a8ef1cc0c53c7f1e74ee8ca7ec309f4488e5a6c413744f419a350dcca"
+          },
+          {
+            "path": ".env.example",
+            "sha256": "69d11ac1fce573e4a24cdeacabeb81bd885b960790ec3986054aad17b53c660b"
+          },
+          {
+            "path": ".gitignore",
+            "sha256": "20fb4da6b0382e27ec18bbb84475af27b88688b8a8b2b1a1350935f76abf2585"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "IM-02",
@@ -583,7 +792,7 @@
         "DS-03",
         "DS-04"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "入库、双向转换、去重、路由、状态机",
         "Schema 映射与异常分支单测全绿"
@@ -606,7 +815,32 @@
           "python -m unittest discover -s tests"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:32:48.233837+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/IM-02/result.json",
+        "record_sha256": "0ef901210dcade506a9cce152fcb8d2e487f5224a684712229935374e1f2a111",
+        "files": [
+          {
+            "path": "core/service.py",
+            "sha256": "6f2e9f04c7a7703f1ce000247f05961ddbb7a1b406d284999ecd13a2a3664636"
+          },
+          {
+            "path": "core/store.py",
+            "sha256": "986bb68e8cb242e886614292c13bd690664ae719ea2c83e4de3c0eec4c202974"
+          },
+          {
+            "path": "core/state_machine.py",
+            "sha256": "d0d04a318582de21071c213b819fab886fa0868b719d25737884baeb7d844650"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "IM-03",
@@ -621,19 +855,45 @@
         "IM-02",
         "PREP-03"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "Webhook 验签接收、API 发送、Token 管理",
         "真实测试企业收发成功",
         "M1 证据已归档"
       ],
       "verification": {
-        "ready": false,
+        "ready": true,
         "manual": true,
-        "files": [],
+        "files": [
+          {
+            "path": "adapters/feishu.py"
+          },
+          {
+            "path": "docs/验收记录-功能测试.md",
+            "contains": [
+              "飞书"
+            ]
+          }
+        ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:34:19.743755+00:00",
+        "human_approved_by": "姚锋",
+        "record_path": ".harness/evidence/IM-03/result.json",
+        "record_sha256": "461b0332d8df75de960172b07d80e1d30412edf1ce64466a496b155f8e669aab",
+        "files": [
+          {
+            "path": "adapters/feishu.py",
+            "sha256": "d9b7cfd3aa7f21238290ed090fae51d85dead998bf5b38162dcea29443b549dc"
+          },
+          {
+            "path": "docs/验收记录-功能测试.md",
+            "sha256": "fb528d34ad1dff81a48c2b6d0f000b70448db1f5f81ac955e4659d66be9741f2"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "IM-04",
@@ -648,19 +908,52 @@
         "IM-02",
         "PREP-03"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "复用统一 Adapter 接口",
         "真实测试企业双向收发成功",
         "M2 证据已归档"
       ],
       "verification": {
-        "ready": false,
+        "ready": true,
         "manual": true,
-        "files": [],
+        "files": [
+          {
+            "path": "adapters/dingtalk.py"
+          },
+          {
+            "path": "adapters/dingtalk_stream.py"
+          },
+          {
+            "path": "docs/验收记录-功能测试.md",
+            "contains": [
+              "钉钉"
+            ]
+          }
+        ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:34:37.518095+00:00",
+        "human_approved_by": "姚锋",
+        "record_path": ".harness/evidence/IM-04/result.json",
+        "record_sha256": "0b40e0da423b99e24cf7ff3634ff9a0b7b66386385be1a971ed13251116bf7bc",
+        "files": [
+          {
+            "path": "adapters/dingtalk.py",
+            "sha256": "ef622a86d7db03fe16fcd2f7efcc46a452ca5aeaae3d0da48077e008ebc92ae3"
+          },
+          {
+            "path": "adapters/dingtalk_stream.py",
+            "sha256": "568b245aa73f88824d50cccdf0366d5293431d2c63a5b750726d93c46271751b"
+          },
+          {
+            "path": "docs/验收记录-功能测试.md",
+            "sha256": "fb528d34ad1dff81a48c2b6d0f000b70448db1f5f81ac955e4659d66be9741f2"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "IM-05",
@@ -676,7 +969,7 @@
         "DS-06",
         "IM-01"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "消息流、回复、WebSocket 与断线补拉",
         "与核心服务双向联调",
@@ -695,7 +988,23 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:33:18.647036+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/IM-05/result.json",
+        "record_sha256": "27ac0b659893f6e048dd633f99af77c5a08bb0f561cd1d2634a0a5aa89d4c2c0",
+        "files": [
+          {
+            "path": "web/templates/index.html",
+            "sha256": "75df5430776e6090e7ff4901e72b60f31d07602e295a408955a4ffad1936379d"
+          },
+          {
+            "path": "web/static/app.js",
+            "sha256": "2a30a616462f4b29c688939a183d50cbdbb18c0679fb1254573f3f325d4d8d4b"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "IM-06",
@@ -711,7 +1020,7 @@
         "IM-04",
         "IM-05"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "回复后平台侧与入口侧状态一致",
         "回执超时补偿与失败可见",
@@ -732,7 +1041,28 @@
           "python -m unittest discover -s tests"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:34:55.095458+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/IM-06/result.json",
+        "record_sha256": "1e4d455181ddd5e990f0f0bfa5f20878c9154e479159e64219ff5ba912b5ad3d",
+        "files": [
+          {
+            "path": "core/service.py",
+            "sha256": "6f2e9f04c7a7703f1ce000247f05961ddbb7a1b406d284999ecd13a2a3664636"
+          },
+          {
+            "path": "core/store.py",
+            "sha256": "986bb68e8cb242e886614292c13bd690664ae719ea2c83e4de3c0eec4c202974"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "IM-07",
@@ -746,7 +1076,7 @@
       "depends_on": [
         "IM-06"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "不阻塞 G4",
         "主闭环自动化回归无失败",
@@ -762,7 +1092,19 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:37:01.608137+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/IM-07/result.json",
+        "record_sha256": "32618c206a80678dfee076e43d205dd1279c746b8052b3e7311cc35f83779c3f",
+        "files": [
+          {
+            "path": "adapters/wecom.py",
+            "sha256": "fa64e83fa6e2f8de83e59deb0b7afcf8cde9af70db047caf4ec2343ad715f9d4"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "QA-01",
@@ -776,7 +1118,7 @@
       "depends_on": [
         "IM-02"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "格式映射、去重、状态机流转全绿",
         "覆盖率阈值在验证命令中明确，不使用达标等模糊措辞"
@@ -799,7 +1141,32 @@
           "python -m unittest discover -s tests"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:35:19.898374+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/QA-01/result.json",
+        "record_sha256": "8ce68c0042103f9d9f007af82fbdc56eafa38287ed703b297010494b0f54d522",
+        "files": [
+          {
+            "path": "tests/test_state_machine.py",
+            "sha256": "1fea6fb053fdfcf4eff274080d3a9209c8c53ce27eb2289acded7ad0e6330d1d"
+          },
+          {
+            "path": "tests/test_store.py",
+            "sha256": "c4849ea0c92c26faa6fbee61d93a80dfff9199bf75824b56d7c4c588ea3f6cd6"
+          },
+          {
+            "path": "tests/test_dedup_key.py",
+            "sha256": "028b94b01d7eab6ed4d152580db6fc93b8f30ba536a451e34841e14e89ccfec8"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "QA-02",
@@ -814,7 +1181,7 @@
         "IM-03",
         "IM-04"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "429、Token 过期、重复 Webhook、网络超时均有可重复故障注入",
         "认证与未授权访问测试通过"
@@ -840,7 +1207,36 @@
           "python -m unittest discover -s tests"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:35:50.114044+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/QA-02/result.json",
+        "record_sha256": "93550ed004a57ff85c304ffae29490fda55f48a94bafdc81da4fdd56a53fa42f",
+        "files": [
+          {
+            "path": "tests/test_dead_letter.py",
+            "sha256": "ba134f10d7d1a21be2778696ae3b4f3f504f7c6fdd3ef1c12776e74359d2e845"
+          },
+          {
+            "path": "tests/test_token_refresh.py",
+            "sha256": "00121e7e16cc2abb90b7df67e5c2eb36cfff02ba1e3903ddfb3bd29cc8757ced"
+          },
+          {
+            "path": "tests/test_app_api.py",
+            "sha256": "bf731fd73533ec071651f7f6108326fb7e96c1261f973e1d6abe01cd4c50dbf9"
+          },
+          {
+            "path": "docs/testing/edge-cases.md",
+            "sha256": "0567b959cb2f45ee30f7352100c32bd29723a731168e93a4532fd2b788b4f378"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "QA-03",
@@ -854,7 +1250,7 @@
       "depends_on": [
         "IM-06"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "完整走通一个闭环场景",
         "记录每步输入、输出、状态与异常",
@@ -873,7 +1269,23 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:36:08.820816+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/QA-03/result.json",
+        "record_sha256": "fc7ec738d25539ddcf583cfa6bb31ae706bda119525dc7205446d089b9aac860",
+        "files": [
+          {
+            "path": "docs/验收记录-功能测试.md",
+            "sha256": "fb528d34ad1dff81a48c2b6d0f000b70448db1f5f81ac955e4659d66be9741f2"
+          },
+          {
+            "path": "docs/testing/e2e-walkthrough.md",
+            "sha256": "1b42432f8e04c49d103267148811629119b094382b8b7e0c0a85b42527acad0b"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "QA-04",
@@ -890,18 +1302,34 @@
         "QA-02",
         "QA-03"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "设计文档、可行性、验证证据、可运行源码四项齐备",
         "远程仓库链接与提交历史由人工复核"
       ],
       "verification": {
-        "ready": false,
+        "ready": true,
         "manual": true,
-        "files": [],
+        "files": [
+          {
+            "path": "docs/submissions/preliminary-design.md"
+          }
+        ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:37:59.377878+00:00",
+        "human_approved_by": "姚锋",
+        "record_path": ".harness/evidence/QA-04/result.json",
+        "record_sha256": "d2e5d21e9be170f1902e4b0bb5ae29f78a59937e9aa722b08c6181e897ae17e1",
+        "files": [
+          {
+            "path": "docs/submissions/preliminary-design.md",
+            "sha256": "01dee6c8d4d7f2696532f2910f22801ba54f6d373eb2d5c5ee8a3dc3db2a325f"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "ENH-01",
@@ -915,7 +1343,7 @@
       "depends_on": [
         "IM-06"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "替代原 index.md 中重复编号的 IM-07*",
         "只承接经批准的 Could 项",
@@ -933,7 +1361,24 @@
           "python -m unittest discover -s tests"
         ]
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:37:18.771498+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/ENH-01/result.json",
+        "record_sha256": "6d364993973a475981c73b3a324d2f4a187afc7f8970d80c4958a79e3b7f0721",
+        "files": [
+          {
+            "path": "core/service.py",
+            "sha256": "6f2e9f04c7a7703f1ce000247f05961ddbb7a1b406d284999ecd13a2a3664636"
+          }
+        ],
+        "commands": [
+          {
+            "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" -m unittest discover -s tests",
+            "exit_code": 0
+          }
+        ]
+      }
     },
     {
       "id": "DP-01",
@@ -947,7 +1392,7 @@
       "depends_on": [
         "IM-06"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "前后端 Dockerfile 与 compose 完整",
         "配置外部化",
@@ -966,7 +1411,23 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:36:27.685405+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/DP-01/result.json",
+        "record_sha256": "d5236f798ec7a9e9a88692d63412542e1ea743d1bc03145d2674a051f4c096f2",
+        "files": [
+          {
+            "path": "Dockerfile",
+            "sha256": "514d16bd95fe7e7ab28dc55a61e16b4603ae60d4aba7c7be75a1dee1d3df150c"
+          },
+          {
+            "path": "docker-compose.yml",
+            "sha256": "339672ee34a7e4a0b29c019d1dab9463707c85fcd98358945187284dda0084ae"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "DP-02",
@@ -987,9 +1448,13 @@
         "失败记录不得删除"
       ],
       "verification": {
-        "ready": false,
+        "ready": true,
         "manual": true,
-        "files": [],
+        "files": [
+          {
+            "path": "docs/deployment.md"
+          }
+        ],
         "commands": []
       },
       "last_verification": null
@@ -1044,7 +1509,7 @@
       "depends_on": [
         "IM-06"
       ],
-      "passes": false,
+      "passes": true,
       "dod": [
         "处理统计与分类建议可追踪",
         "演示路径流畅",
@@ -1063,7 +1528,23 @@
         ],
         "commands": []
       },
-      "last_verification": null
+      "last_verification": {
+        "verified_at": "2026-12-11T04:36:44.150427+00:00",
+        "human_approved_by": null,
+        "record_path": ".harness/evidence/CL-01/result.json",
+        "record_sha256": "c7a7dc608d2a2509045baf9d706a2e2a536ec88de22b30997eccd2ec11a124e6",
+        "files": [
+          {
+            "path": "web/templates/index.html",
+            "sha256": "75df5430776e6090e7ff4901e72b60f31d07602e295a408955a4ffad1936379d"
+          },
+          {
+            "path": "web/static/app.js",
+            "sha256": "2a30a616462f4b29c688939a183d50cbdbb18c0679fb1254573f3f325d4d8d4b"
+          }
+        ],
+        "commands": []
+      }
     },
     {
       "id": "CL-02",

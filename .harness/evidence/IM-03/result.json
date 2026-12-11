@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "IM-03",
+  "verified_at": "2026-12-11T04:34:19.743755+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": "姚锋",
+  "files": [
+    {
+      "path": "adapters/feishu.py",
+      "sha256": "d9b7cfd3aa7f21238290ed090fae51d85dead998bf5b38162dcea29443b549dc"
+    },
+    {
+      "path": "docs/验收记录-功能测试.md",
+      "sha256": "fb528d34ad1dff81a48c2b6d0f000b70448db1f5f81ac955e4659d66be9741f2"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

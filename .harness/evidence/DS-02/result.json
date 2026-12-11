@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "DS-02",
+  "verified_at": "2026-12-11T04:31:55.434115+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "contracts/message.schema.json",
+      "sha256": "5034707ae341cca3efe4e645bef6d725b9404a7760b82ef71a3fd8182b666b01"
+    }
+  ],
+  "commands": [
+    {
+      "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py json contracts/message.schema.json",
+      "exit_code": 0,
+      "output_tail": "JSON 解析通过: contracts/message.schema.json"
+    }
+  ],
+  "errors": []
+}

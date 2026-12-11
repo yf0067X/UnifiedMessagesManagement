@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "QA-04",
+  "verified_at": "2026-12-11T04:37:59.377878+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": "姚锋",
+  "files": [
+    {
+      "path": "docs/submissions/preliminary-design.md",
+      "sha256": "01dee6c8d4d7f2696532f2910f22801ba54f6d373eb2d5c5ee8a3dc3db2a325f"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}

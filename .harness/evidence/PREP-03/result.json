@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task_id": "PREP-03",
+  "verified_at": "2026-12-11T04:31:07.677749+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": "姚锋",
+  "files": [
+    {
+      "path": ".harness/evidence/PREP-03/manifest.json",
+      "sha256": "2e6458f286ff87b101c5b8591ee34f690efd20d6afa5b3ee3bee65e633637140"
+    }
+  ],
+  "commands": [
+    {
+      "command": "\"D:\\UnifiedMessagesManagement\\.venv\\Scripts\\python.exe\" .harness/scripts/harness.py connectivity",
+      "exit_code": 0,
+      "output_tail": "至少一个平台的收发证据完整；真实性由人工批准负责"
+    }
+  ],
+  "errors": []
+}

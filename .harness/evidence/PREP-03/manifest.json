@@ -1,0 +1,28 @@
+{
+  "confirmed_by": "姚锋",
+  "confirmed_at": "2026-12-11T04:30:00+08:00",
+  "note": "三平台真实收发连通证据；截图为入站/出站实测留档，凭证与密钥未纳入本 manifest。",
+  "platforms": [
+    {
+      "platform": "feishu",
+      "receive_file": "docs/assets/verify/feishu-group.png",
+      "receive_sha256": "3db29526f6f8c7b2ca24e192b7b398181e5b823ef17eecd0e5da0ca260a00536",
+      "send_file": "docs/assets/verify/web-2026-11-17.png",
+      "send_sha256": "0ea3a8b8b4d1d209ac3efecd3f8e3a70af67ebb063d5983159766727b99bb707"
+    },
+    {
+      "platform": "dingtalk",
+      "receive_file": "docs/assets/verify/dingtalk-group.png",
+      "receive_sha256": "9b1d315bdffe671fa4b0b0df3eec785a27a24795db18fa7adb5e3514102700f6",
+      "send_file": "docs/assets/verify/dingtalk-real-human-2026-11-17.png",
+      "send_sha256": "8163ec6c834ebab3fe11f37630c9cc2cb82c271ccee06fb76bc58a4ba24ba582"
+    },
+    {
+      "platform": "wecom",
+      "receive_file": "docs/images/wecom-real-receive.png",
+      "receive_sha256": "74a04fb11ab7e6bd2a584a0f5ba9866c654c3aaae05bae30a08ea95ffbe94950",
+      "send_file": "docs/images/wecom-real-send.png",
+      "send_sha256": "c89fdd3cfe3bc75b63136b8b9687d1941fa31f2814aa84c172d4ff2cc2219c58"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "DS-04",
+  "verified_at": "2026-12-11T04:32:04.636777+00:00",
+  "git_head": "81bc9ec993d8d63db9fe03dc1a67f6bf93aef83c",
+  "passed": true,
+  "human_approved_by": null,
+  "files": [
+    {
+      "path": "docs/design/data-model.md",
+      "sha256": "200c193855f331dd995bae197a837e2fa8ceb98afd43802a45666c55b992e54c"
+    },
+    {
+      "path": "contracts/schema.sql",
+      "sha256": "7f19a14041face31aa0c4a0c1723c6521df7fdc3b96f5aa87a02a970d0b30b01"
+    }
+  ],
+  "commands": [],
+  "errors": []
+}
