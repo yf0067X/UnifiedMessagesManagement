@@ -40,6 +40,7 @@
       <button class="btn" id="btn-todos">待办<span class="todo-badge" id="todo-badge">0</span></button>
       <button class="btn" id="btn-push">模拟新消息</button>
       <button class="btn" id="btn-sim">以同事身份发一条</button>
+      <button class="btn" id="btn-direct">发起私聊</button>
       <button class="btn" id="btn-seed">填充演示会话</button>
       <button class="btn" id="btn-duplicate">投递重复事件</button>
       <button class="btn btn-ghost" id="btn-reset">清空重来</button>
@@ -199,6 +200,35 @@
   <div class="modal-foot">
     <span class="hint">这条消息会走完整链路：验签 → 转换 → 去重 → 入库 → 推送</span>
     <button class="btn-primary" id="btn-sim-send">发过来</button>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="direct-overlay"></div>
+<div class="modal hidden" id="direct-modal" role="dialog" aria-label="发起私聊">
+  <div class="drawer-head">
+    <div>
+      <h2>发起私聊</h2>
+      <p class="drawer-sub">不依赖历史会话，直接给某位通讯录成员发一条消息</p>
+    </div>
+    <button class="btn btn-ghost" id="btn-direct-close">关闭</button>
+  </div>
+  <div class="modal-body">
+    <label class="field">
+      <span>从哪个平台发</span>
+      <select id="direct-platform">
+        <option value="dingtalk">钉钉</option>
+        <option value="wecom">企业微信</option>
+        <option value="feishu">飞书</option>
+      </select>
+    </label>
+    <label class="field"><span>收件人标识</span><input id="direct-receiver-id" maxlength="64" placeholder="飞书 open_id / 钉钉 staffId / 企微 userid"></label>
+    <label class="field"><span>收件人昵称（可选）</span><input id="direct-receiver-name" maxlength="20" placeholder="界面上显示的名字"></label>
+    <label class="field"><span>说什么</span><textarea id="direct-text" rows="3" placeholder="例如：你好，方便核对一下这份需求吗"></textarea></label>
+    <p class="modal-hint" id="direct-hint"></p>
+  </div>
+  <div class="modal-foot">
+    <span class="hint">发出后会话列表会出现这条单聊记录</span>
+    <button class="btn-primary" id="btn-direct-send">发出</button>
   </div>
 </div>
 

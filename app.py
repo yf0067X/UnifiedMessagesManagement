@@ -46,7 +46,10 @@ def _start_background_threads() -> None:
         _bg_started = True
 
     threading.Thread(target=_mock_ticker, daemon=True).start()
-    if config.DINGTALK_STREAM_ENABLED:
+    # 只有真实模式才去连钉钉 Stream。mock 实例只做演示收模拟消息，
+    # 不该用生产凭证额外开一条真实长连接——同一 appKey 多一条连接既多余，
+    # 还可能把真实回调分流到演示库里。
+    if config.DINGTALK_STREAM_ENABLED and config.MODE == "real":
         get_stream_runner().start()
 
 
@@ -254,6 +257,31 @@ def create_app() -> Flask:
             return jsonify(body)
         except Exception as e:
             return _fail(e, "发送回复")
+
+    @app.post("/api/conversations/direct")
+    @login_required
+    def api_conversation_direct():
+        """主动给某位通讯录成员发起私聊：不依赖已有入站会话，按平台标识定向发出。"""
+        data = request.get_json(silent=True) or {}
+        platform = data.get("platform")
+        receiver_id = (data.get("receiver_id") or "").strip()
+        receiver_name = (data.get("receiver_name") or "").strip()
+        text = (data.get("text") or "").strip()
+        if not platform or not receiver_id:
+            return jsonify({"ok": False, "error": "缺少平台或收件人标识（open_id / staffId / userid）"}), 400
+        if not text:
+            return jsonify({"ok": False, "error": "消息内容不能为空"}), 400
+        try:
+            result = service.start_direct(platform, receiver_id, receiver_name, text)
+            ok = result.get("result") == "replied"
+            body = {"ok": ok, **result}
+            if not ok:
+                body.setdefault("error", "发送失败")
+            return jsonify(body)
+        except service.ReceiveError as e:
+            return jsonify({"ok": False, "code": "BAD_REQUEST", "stage": e.stage, "error": e.reason}), 400
+        except Exception as e:
+            return _fail(e, "发起私聊")
 
     # ------------------------------------------------------------ 待办聚合
     @app.get("/api/todos")

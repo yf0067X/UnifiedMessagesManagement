@@ -398,18 +398,26 @@ def list_conversations(platform: str | None = None, limit: int = 200) -> list[di
 
         conv_name = (last["conversation"].get("name") if last else "") or row["conversation_id"]
         first = senders[0] if senders else None
-        # 判断单聊还是群聊，不能只看「目前有几个人说过话」：
-        # 群里只有一个人发言时会被误判成单聊，等他同事一开口，会话名就从人名跳成群名。
-        # 这里按会话本身的特征判断：
-        #   企微应用 / 钉钉单聊里，会话 ID 或者会话名本身就等于对方；
-        #   群会话两者都对不上（群名是「运维值班」这种）。
-        is_direct = bool(first) and (
-            row["conversation_id"] == first["id"] or conv_name == first["name"]
-        )
-        is_group = not is_direct
+        # 单聊还是群聊，优先用适配器从平台事件解析出的权威会话类型；
+        # 老数据或解析缺失时，再退回按「会话 ID/名 是否等于发信人」启发式判断。
+        explicit_type = (last or {}).get("conversation", {}).get("chat_type")
+        if explicit_type == "group":
+            is_group = True
+        elif explicit_type == "direct":
+            is_group = False
+        else:
+            # 不能只看「目前有几个人说过话」：群里只有一个人发言时会被误判成单聊，
+            # 等他同事一开口，会话名就从人名跳成群名。
+            # 这里按会话本身的特征判断：
+            #   企微应用 / 钉钉单聊里，会话 ID 或者会话名本身就等于对方；
+            #   群会话两者都对不上（群名是「运维值班」这种）。
+            is_direct = bool(first) and (
+                row["conversation_id"] == first["id"] or conv_name == first["name"]
+            )
+            is_group = not is_direct
 
         # 单聊直接用人名，群聊用群名
-        name = first["name"] if (is_direct and first) else conv_name
+        name = first["name"] if (not is_group and first) else conv_name
 
         preview_from, preview, preview_at, preview_kind = "", "还没有消息", row["last_at"] or "", "in"
         if last:
@@ -442,6 +450,36 @@ def list_conversations(platform: str | None = None, limit: int = 200) -> list[di
             "preview_kind": preview_kind,
             "last_message": last,
         })
+
+    # 补上「只有我方出站、还没有入站」的会话：主动发起的私聊在收件箱也要可见
+    existing = {it["key"] for it in items}
+    for row in store.list_outbound_conversations(platform=platform, limit=limit):
+        key = f'{row["platform"]}:{row["conversation_id"]}'
+        if key in existing:
+            continue
+        last_reply = row["last_reply"]
+        preview = (last_reply["text"] if last_reply else "").replace("\n", " ")
+        items.append({
+            "key": key,
+            "platform": row["platform"],
+            "platform_label": config.PLATFORM_LABEL.get(row["platform"], row["platform"]),
+            "platform_color": config.PLATFORM_COLOR.get(row["platform"], "#888"),
+            "conversation_id": row["conversation_id"],
+            "name": row["conversation_name"] or row["conversation_id"],
+            "is_group": False,
+            "members": [],
+            "member_count": 0,
+            "total": row["total"],
+            "unread": 0,
+            "pending": 0,
+            "last_at": row["last_at"],
+            "preview": preview[:60],
+            "preview_from": "我",
+            "preview_kind": "out",
+            "last_message": None,
+        })
+
+    items.sort(key=lambda i: i["last_at"] or "", reverse=True)
     return items
 
 
@@ -543,6 +581,57 @@ def send_followup(platform: str, conversation_id: str, text: str) -> dict:
         "result": "replied",
         "channel": result.get("channel", ""),
         "platform_msg_id": result.get("platform_msg_id", ""),
+    }
+
+
+def start_direct(platform: str, receiver_id: str, receiver_name: str, text: str) -> dict:
+    """主动给某位通讯录成员发起一条私聊，不依赖已有入站会话。
+
+    和 followup 的区别：followup 必须在一个已有会话里接着说；这里收件人可能从没
+    发来过消息，直接按他的平台标识（飞书 open_id / 钉钉 staffId / 企微 userid）发出去，
+    出站留痕进 replies 表，会话列表随后能看到这个纯出站会话。
+    """
+    adapter = _require_adapter(platform)
+    receiver_id = (receiver_id or "").strip()
+    text = (text or "").strip()
+    if not receiver_id:
+        raise ReceiveError("verify", "缺少收件人标识（open_id / staffId / userid）")
+    if not text:
+        raise ReceiveError("verify", "消息内容不能为空")
+
+    conversation = {
+        "id": receiver_id,
+        "name": (receiver_name or "").strip() or receiver_id,
+        "chat_type": "direct",
+    }
+    pseudo = {
+        "id": "",
+        "platform": platform,
+        "conversation": conversation,
+        # 飞书按 open_id 定向；钉钉/企微的 from_user 就是收件人标识
+        "reply_context": {"from_user": receiver_id, "receiver_type": "open_id"},
+    }
+
+    _emit("send", "start", "", f"主动私聊发往{config.PLATFORM_LABEL.get(platform, platform)}")
+    result = _send_with_retry(adapter, pseudo, text, False, False)
+    if not result["ok"]:
+        _emit("send", "fail", "", result.get("error", "发送失败"))
+        return {"result": "failed", "error": result["error"] or "发送失败",
+                "channel": result.get("channel", "")}
+
+    channel = result.get("channel", "")
+    _record_outbound(pseudo, text, channel, result.get("platform_msg_id", ""))
+    label = CHANNEL_LABEL.get(channel, "")
+    _emit("send", "ok", "", f"平台已受理（{label or '默认通道'}）")
+    bus.publish({
+        "type": "reply", "message_id": "", "platform": platform,
+        "conversation_id": receiver_id, "at": now_iso(),
+    })
+    return {
+        "result": "replied",
+        "channel": channel,
+        "platform_msg_id": result.get("platform_msg_id", ""),
+        "conversation": conversation,
     }
 
 

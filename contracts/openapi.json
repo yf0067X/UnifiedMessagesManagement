@@ -925,6 +925,104 @@
         }
       }
     },
+    "/api/conversations/direct": {
+      "post": {
+        "tags": [
+          "conversation"
+        ],
+        "summary": "主动发起私聊",
+        "description": "不依赖已有入站会话，按收件人平台标识（飞书 open_id / 钉钉 staffId / 企微 userid）主动发一条私聊，出站留痕进 replies 表。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "platform",
+                  "receiver_id",
+                  "text"
+                ],
+                "properties": {
+                  "platform": {
+                    "enum": [
+                      "feishu",
+                      "dingtalk",
+                      "wecom"
+                    ]
+                  },
+                  "receiver_id": {
+                    "type": "string",
+                    "description": "收件人在该平台的标识：飞书 open_id、钉钉 staffId、企微 userid"
+                  },
+                  "receiver_name": {
+                    "type": "string",
+                    "description": "收件人展示名，省略时用标识兜底"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "发送结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "result"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "result": {
+                      "enum": [
+                        "replied",
+                        "failed"
+                      ]
+                    },
+                    "channel": {
+                      "type": "string"
+                    },
+                    "platform_msg_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "conversation": {
+                      "type": "object",
+                      "properties": {
+                        "id": {"type": "string"},
+                        "name": {"type": "string"},
+                        "chat_type": {"type": "string"}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
     "/api/todos": {
       "get": {
         "tags": [

@@ -46,6 +46,19 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(loaded["status"], "received")
         self.assertEqual(loaded["content"]["text"], "压测结果出来了")
 
+    def test_chat_type_round_trip(self):
+        msg = make_message(
+            platform="feishu",
+            event_id="evt-ct",
+            conversation={"id": "oc_x", "name": "单聊", "chat_type": "direct"},
+            sender={"id": "ou_x", "name": "张三"},
+            msg_type="text",
+            content={"text": "在吗"},
+        )
+        self.assertTrue(store.insert_message(msg))
+        loaded = store.get_message(msg["id"])
+        self.assertEqual("direct", loaded["conversation"]["chat_type"])
+
     def test_same_event_id_is_rejected(self):
         """平台重复投递：第二次必须返回 False，库里还是一条。"""
         self.assertTrue(store.insert_message(self._message("evt-dup")))

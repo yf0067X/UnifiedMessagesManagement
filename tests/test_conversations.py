@@ -19,14 +19,15 @@ from core import schema, service, store  # noqa: E402
 
 
 def _message(platform="wecom", sender_id="YaoFeng", sender_name="YaoFeng",
-             conversation_id=None, conversation_name=None, text="在吗", event_id=None):
+             conversation_id=None, conversation_name=None, text="在吗", event_id=None,
+             chat_type=None):
+    conversation = {"id": conversation_id or sender_id, "name": conversation_name or sender_id}
+    if chat_type:
+        conversation["chat_type"] = chat_type
     return schema.make_message(
         platform=platform,
         event_id=event_id or f"evt-{sender_id}-{text}",
-        conversation={
-            "id": conversation_id or sender_id,
-            "name": conversation_name or sender_id,
-        },
+        conversation=conversation,
         sender={"id": sender_id, "name": sender_name},
         msg_type="text",
         content={"text": text},
@@ -77,6 +78,26 @@ class ConversationInboxTest(unittest.TestCase):
         self.assertTrue(conversations[0]["is_group"])
         self.assertEqual("运维值班", conversations[0]["name"])
         self.assertEqual(2, conversations[0]["total"])
+
+    def test_explicit_direct_overrides_heuristic(self):
+        """飞书式会话：oc_ 会话 ID、ou_ 发信人，启发式本来会误判成群；显式 direct 必须优先。"""
+        self._receive(_message(
+            platform="feishu", sender_id="ou_1", sender_name="张三",
+            conversation_id="oc_chat", conversation_name="oc_chat",
+            chat_type="direct", text="单聊别标成群",
+        ))
+        conv = service.list_conversations()[0]
+        self.assertFalse(conv["is_group"])
+
+    def test_explicit_group_overrides_heuristic(self):
+        """同样的 ID 形态，显式 group 必须判成群聊，不能被启发式拉回单聊。"""
+        self._receive(_message(
+            platform="feishu", sender_id="ou_1", sender_name="张三",
+            conversation_id="oc_group", conversation_name="产品群",
+            chat_type="group", text="群里@机器人",
+        ))
+        conv = service.list_conversations()[0]
+        self.assertTrue(conv["is_group"])
 
     def test_open_conversation_clears_unread_only(self):
         """打开会话只把未读推进到已展示，已经回过的消息状态不能被改。"""
@@ -238,6 +259,51 @@ class DingTalkTargetTest(unittest.TestCase):
         })
         self.assertEqual("staff-9", message["reply_context"]["from_user"])
         self.assertEqual("陈晨", message["conversation"]["name"])
+
+
+class DirectStartTest(unittest.TestCase):
+    """主动发起私聊：无历史会话也能按人发出，且纯出站会话要进收件箱列表。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig_db = config.DB_PATH
+        self._orig_mode = config.MODE
+        config.MODE = "mock"
+        config.DB_PATH = os.path.join(self._tmp.name, "direct.db")
+        store.init_db()
+
+    def tearDown(self):
+        config.DB_PATH = self._orig_db
+        config.MODE = self._orig_mode
+        self._tmp.cleanup()
+
+    def test_start_direct_creates_outbound_conversation(self):
+        sent = {"ok": True, "platform_msg_id": "om-1", "error": "", "channel": "app"}
+        with mock.patch.object(service.ADAPTERS["feishu"], "send", return_value=sent):
+            res = service.start_direct("feishu", "ou_new", "新人", "你好")
+        self.assertEqual("replied", res["result"])
+
+        convs = service.list_conversations()
+        direct = [c for c in convs if c["conversation_id"] == "ou_new"]
+        self.assertEqual(1, len(direct))
+        self.assertFalse(direct[0]["is_group"])
+        self.assertEqual("out", direct[0]["preview_kind"])
+        self.assertEqual("新人", direct[0]["name"])
+
+    def test_start_direct_failure_returns_failed(self):
+        failed = {"ok": False, "platform_msg_id": "", "error": "平台不可用"}
+        with mock.patch.object(service.ADAPTERS["dingtalk"], "send", return_value=failed):
+            res = service.start_direct("dingtalk", "staff-1", "老王", "在吗")
+        self.assertEqual("failed", res["result"])
+        self.assertIn("平台不可用", res["error"])
+
+    def test_start_direct_requires_receiver(self):
+        with self.assertRaises(service.ReceiveError):
+            service.start_direct("wecom", "", "", "hi")
+
+    def test_start_direct_requires_text(self):
+        with self.assertRaises(service.ReceiveError):
+            service.start_direct("wecom", "YaoFeng", "姚锋", "   ")
 
 
 if __name__ == "__main__":

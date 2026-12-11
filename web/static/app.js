@@ -950,7 +950,7 @@ $('btn-todos').addEventListener('click', openTodoDrawer);
 $('btn-todo-close').addEventListener('click', closeTodoDrawer);
 $('todo-overlay').addEventListener('click', closeTodoDrawer);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeTodoDrawer(); closeSim(); }
+  if (e.key === 'Escape') { closeTodoDrawer(); closeSim(); closeDirect(); }
 });
 
 $('todo-state-filters').addEventListener('click', (e) => {
@@ -1051,6 +1051,58 @@ $('sim-presets').addEventListener('click', (e) => {
 $('sim-sender').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); $('sim-text').focus(); }
 });
+
+/* ---------------------------------------------------------------- 主动发起私聊
+   不依赖对方发来过消息，直接按平台标识给某位通讯录成员发一条。 */
+
+function openDirect() {
+  $('direct-overlay').classList.remove('hidden');
+  $('direct-modal').classList.remove('hidden');
+  $('direct-receiver-id').focus();
+}
+
+function closeDirect() {
+  $('direct-overlay').classList.add('hidden');
+  $('direct-modal').classList.add('hidden');
+}
+
+async function sendDirect() {
+  const platform = $('direct-platform').value;
+  const receiverId = $('direct-receiver-id').value.trim();
+  const receiverName = $('direct-receiver-name').value.trim();
+  const text = $('direct-text').value.trim();
+  const hint = $('direct-hint');
+
+  if (!receiverId) { hint.textContent = '先填收件人标识（open_id / staffId / userid）'; $('direct-receiver-id').focus(); return; }
+  if (!text) { hint.textContent = '写一句要说的话再发'; $('direct-text').focus(); return; }
+
+  const btn = $('btn-direct-send');
+  btn.disabled = true;
+  hint.textContent = '正在发送…';
+  try {
+    const res = await api('/api/conversations/direct', {
+      method: 'POST',
+      body: JSON.stringify({ platform, receiver_id: receiverId, receiver_name: receiverName, text }),
+    });
+    $('direct-text').value = '';
+    hint.textContent = '';
+    closeDirect();
+
+    await loadConversations();
+    await loadOverview();
+    if (res.conversation) await openConversation(keyOf(platform, res.conversation.id));
+    if (!res.ok) alert(`发送失败：${res.error || '未知原因'}`);
+  } catch (err) {
+    hint.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('btn-direct').addEventListener('click', openDirect);
+$('btn-direct-close').addEventListener('click', closeDirect);
+$('direct-overlay').addEventListener('click', closeDirect);
+$('btn-direct-send').addEventListener('click', sendDirect);
 
 /* 启动：
    如果服务端已经把首屏数据渲染进来，直接用它画，不再等接口；

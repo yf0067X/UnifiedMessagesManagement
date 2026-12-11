@@ -75,12 +75,17 @@ class FeishuAdapter(PlatformAdapter):
             or message.get("message_id", "")
         )
 
+        # 飞书事件自带会话类型：p2p 单聊，group / topic_group 群聊。
+        # 直接用平台给的权威值，比按 ID 形态猜更准——单聊和群聊的 chat_id 都是 oc_ 开头。
+        chat_type = "direct" if message.get("chat_type") == "p2p" else "group"
+
         return make_message(
             platform=self.name,
             event_id=event_id,
             conversation={
                 "id": message.get("chat_id", ""),
                 "name": message.get("chat_id", "未知会话"),
+                "chat_type": chat_type,
             },
             sender={"id": sender_id, "name": sender.get("sender_type", "飞书用户")},
             msg_type=msg_type,
@@ -110,13 +115,23 @@ class FeishuAdapter(PlatformAdapter):
         if not token:
             return {"ok": False, "platform_msg_id": "", "error": "获取 tenant_access_token 失败"}
 
+        # 主动按人发起时，凭证里带 receiver_type=open_id，就按对方 open_id 发；
+        # 回群/回原会话时仍用 chat_id。两种收件人类型走不同的 receive_id_type。
+        ctx = context or {}
+        if ctx.get("receiver_type") == "open_id":
+            receive_id = ctx.get("from_user") or conversation_id
+            receive_id_type = "open_id"
+        else:
+            receive_id = conversation_id
+            receive_id_type = "chat_id"
+
         body = {
-            "receive_id": conversation_id,
+            "receive_id": receive_id,
             "msg_type": msg_type if msg_type == "text" else "file",
             "content": json.dumps(content, ensure_ascii=False),
         }
         result = self._post(
-            f"{config.FEISHU['base_url']}/im/v1/messages?receive_id_type=chat_id",
+            f"{config.FEISHU['base_url']}/im/v1/messages?receive_id_type={receive_id_type}",
             body,
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"},
         )
@@ -128,7 +143,7 @@ class FeishuAdapter(PlatformAdapter):
             token = self._force_refresh_token()
             if token:
                 result = self._post(
-                    f"{config.FEISHU['base_url']}/im/v1/messages?receive_id_type=chat_id",
+                    f"{config.FEISHU['base_url']}/im/v1/messages?receive_id_type={receive_id_type}",
                     body,
                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"},
                 )

@@ -56,20 +56,31 @@ class DingTalkAdapter(PlatformAdapter):
     def verify(self, payload: dict, headers: dict) -> bool:
         """校验钉钉回调的签名。
 
-        钉钉在回调请求的 header 里带 timestamp（毫秒）和 sign，
-        sign = base64(HMAC-SHA256(key=app_secret, msg=timestamp))。
+        钉钉在回调请求的 header 里带 timestamp（毫秒）和 sign。
+        官方算法：stringToSign = timestamp + "\\n" + secret，
+        sign = Base64(HmacSHA256(key=secret, msg=stringToSign))。
         除了比对签名，还要卡时间偏差，否则抓到的旧请求可以被无限重放。
+
+        两类机器人的密钥不同：
+            - 群自定义机器人 Outgoing：安全设置选「加签」，用 SEC 开头的 webhook_secret；
+            - 企业内部机器人 HTTP 回调：用应用 app_secret。
+        两个密钥都试一遍，任一通过即放行；都没有密钥时宁可拒掉整个回调入口，
+        不能默认放行——否则谁构造一个 json 都能往库里写消息。
         """
         if config.MODE == "mock":
             return True
 
-        secret = config.DINGTALK.get("app_secret", "")
         timestamp = _header(headers, "timestamp")
         sign = _header(headers, "sign")
+        if not (timestamp and sign):
+            return False
 
-        # 没配 app_secret 就没有可比对的密钥。这时候宁可拒掉整个回调入口，
-        # 也不能放行——否则谁构造一个 json 都能往库里写消息。
-        if not (secret and timestamp and sign):
+        secrets = [
+            config.DINGTALK.get("webhook_secret", ""),
+            config.DINGTALK.get("app_secret", ""),
+        ]
+        secrets = [s for s in secrets if s]
+        if not secrets:
             return False
 
         try:
@@ -80,13 +91,27 @@ class DingTalkAdapter(PlatformAdapter):
         if abs(time.time() * 1000 - ts_ms) > config.CALLBACK_MAX_SKEW_SECONDS * 1000:
             return False
 
-        expected = base64.b64encode(
-            hmac.new(secret.encode("utf-8"), str(ts_ms).encode("utf-8"), hashlib.sha256).digest()
-        ).decode("utf-8")
-        return hmac.compare_digest(expected, sign)
+        string_to_sign = f"{timestamp}\n"
+        for secret in secrets:
+            expected = base64.b64encode(
+                hmac.new(
+                    secret.encode("utf-8"),
+                    f"{string_to_sign}{secret}".encode("utf-8"),
+                    hashlib.sha256,
+                ).digest()
+            ).decode("utf-8")
+            if hmac.compare_digest(expected, sign):
+                return True
+        return False
 
     def parse(self, payload: dict) -> dict:
-        """钉钉机器人回调格式。"""
+        """钉钉机器人回调格式。
+
+        覆盖两种入口：企业内部机器人 HTTP 回调 / Stream 长连接，以及群自定义
+        机器人的 Outgoing 回调。三者消息体字段基本一致：senderNick / senderId /
+        conversationId / conversationTitle / conversationType / text.content / msgId；
+        Outgoing 还会带 atUsers 数组（里面是被 @ 的人，取首位 staffId 兜底工号）。
+        """
         sender_nick = payload.get("senderNick", "钉钉用户")
         sender_id = payload.get("senderId", "unknown")
         conversation_id = payload.get("conversationId", "")
@@ -117,13 +142,21 @@ class DingTalkAdapter(PlatformAdapter):
                 "session_webhook": payload["sessionWebhook"],
                 "expires_at": expires_at,
             }
-        if payload.get("senderStaffId"):
-            reply_context["from_user"] = payload["senderStaffId"]
+        staff_id = payload.get("senderStaffId") or ""
+        if not staff_id and payload.get("atUsers"):
+            first = payload["atUsers"][0] if isinstance(payload["atUsers"], list) else {}
+            staff_id = (first or {}).get("staffId", "")
+        if staff_id:
+            reply_context["from_user"] = staff_id
+
+        # conversationType：1 单聊，2 群聊。和会话标题一起决定单聊/群聊归属。
+        chat_type = "direct" if str(payload.get("conversationType", "")) == "1" else "group"
 
         return make_message(
             platform=self.name,
             event_id=payload.get("msgId", ""),
-            conversation={"id": conversation_id, "name": conversation_title},
+            conversation={"id": conversation_id, "name": conversation_title,
+                          "chat_type": chat_type},
             sender={"id": sender_id, "name": sender_nick},
             msg_type=msg_type,
             content={"text": text} if msg_type == "text" else {

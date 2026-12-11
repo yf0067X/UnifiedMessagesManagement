@@ -58,7 +58,11 @@ class DeadLetterTest(unittest.TestCase):
         self.assertIs(True, body["ok"])
         self.assertEqual("replied", body["result"])
         self.assertEqual(2, self._traces(mid).count("send_retry"))
-        self.assertEqual(2, self.sleep.call_count)
+        # 只统计重试退避等待（0.5s、1.0s）；适配器 mock 模式还有一段固定演示 pacing（0.25s），
+        # 那是模拟网络耗时，不属于重试退避，不计入次数。
+        backoff_sleeps = [c.args[0] for c in self.sleep.call_args_list
+                          if c.args[0] >= config.RETRY_BASE_DELAY]
+        self.assertEqual(2, len(backoff_sleeps))
 
     def test_simulate_dead_exhausts_retries_into_dead(self):
         mid = self._ready_message()

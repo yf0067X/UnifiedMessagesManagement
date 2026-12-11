@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS messages (
     content           TEXT NOT NULL,                 -- JSON，结构随 msg_type 变化
     reply_to          TEXT,                          -- 回复目标，普通消息为 NULL
     reply_context     TEXT,                          -- JSON，回复时原路返回的凭证（钉钉 sessionWebhook / 企微 userid）
+    chat_type         TEXT,                          -- direct 单聊 / group 群聊；空表示老数据，退回启发式判定
     status            TEXT NOT NULL,                 -- 见 docs/design/state-machine.md
     version           INTEGER NOT NULL DEFAULT 1,    -- 乐观锁版本号，每次流转 +1
     created_at        TEXT NOT NULL,                 -- YYYY-MM-DD HH:MM:SS（本地时间）

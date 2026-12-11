@@ -98,7 +98,7 @@ def make_event(platform: str, repeat: bool = False,
         return make_message(
             platform=platform,
             event_id=f"evt_{uuid.uuid4().hex[:16]}",
-            conversation=dict(sender),
+            conversation={**sender, "chat_type": "direct"},
             sender=sender,
             msg_type="text",
             content={"text": (text or "").strip() or "在吗？有空回我一下"},
@@ -111,6 +111,10 @@ def make_event(platform: str, repeat: bool = False,
 
     content: dict = {"text": text}
     msg_type = "text"
+
+    # 会话 ID 与发信人相同即单聊，否则群聊；和真实适配器解析口径保持一致
+    chat_type = "direct" if conversation["id"] == sender["id"] else "group"
+    conversation = {**conversation, "chat_type": chat_type}
 
     # 每五六条里插一条文件消息，界面上能看到两种类型都支持
     if random.random() < 0.18:

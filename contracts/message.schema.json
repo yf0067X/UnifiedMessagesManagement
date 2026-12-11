@@ -32,7 +32,8 @@
       "required": ["id", "name"],
       "properties": {
         "id": {"type": "string", "description": "飞书 chat_id / 钉钉 conversationId"},
-        "name": {"type": "string", "description": "会话展示名，取不到时退化为 ID 或发送人昵称"}
+        "name": {"type": "string", "description": "会话展示名，取不到时退化为 ID 或发送人昵称"},
+        "chat_type": {"type": "string", "enum": ["direct", "group"], "description": "会话类型：direct 单聊 / group 群聊；老数据可为空"}
       }
     },
     "sender": {

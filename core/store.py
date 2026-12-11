@@ -107,6 +107,7 @@ def init_db() -> None:
         )
         _migrate_to_platform_unique(conn)
         _ensure_reply_context_column(conn)
+        _ensure_chat_type_column(conn)
 
 
 def _ensure_reply_context_column(conn) -> None:
@@ -119,6 +120,17 @@ def _ensure_reply_context_column(conn) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
     if "reply_context" not in columns:
         conn.execute("ALTER TABLE messages ADD COLUMN reply_context TEXT")
+
+
+def _ensure_chat_type_column(conn) -> None:
+    """给老库补 chat_type 列：显式记录这条消息来自单聊还是群聊。
+
+    取值 direct（单聊）/ group（群聊），空表示老数据、退回启发式判定。
+    和 reply_context 一样，ADD COLUMN 只加空列，重复执行安全。
+    """
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
+    if "chat_type" not in columns:
+        conn.execute("ALTER TABLE messages ADD COLUMN chat_type TEXT")
 
 
 def _is_legacy_unique(conn, table: str) -> bool:
@@ -231,11 +243,21 @@ def _row_to_message(row) -> dict:
     except (IndexError, KeyError, json.JSONDecodeError):
         reply_context = {}
 
+    # 会话类型同样可能是后加列，缺列时退回空值，由服务层启发式兜底
+    try:
+        chat_type = row["chat_type"] or ""
+    except (IndexError, KeyError):
+        chat_type = ""
+
+    conversation = {"id": row["conversation_id"], "name": row["conversation_name"]}
+    if chat_type:
+        conversation["chat_type"] = chat_type
+
     return {
         "id": row["id"],
         "platform": row["platform"],
         "event_id": row["event_id"],
-        "conversation": {"id": row["conversation_id"], "name": row["conversation_name"]},
+        "conversation": conversation,
         "sender": {"id": row["sender_id"], "name": row["sender_name"]},
         "msg_type": row["msg_type"],
         "content": json.loads(row["content"]),
@@ -260,8 +282,8 @@ def insert_message(message: dict) -> bool:
                 INSERT INTO messages (
                     id, platform, event_id, conversation_id, conversation_name,
                     sender_id, sender_name, msg_type, content, reply_to,
-                    reply_context, status, version, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reply_context, chat_type, status, version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message["id"],
@@ -275,6 +297,7 @@ def insert_message(message: dict) -> bool:
                     json.dumps(message["content"], ensure_ascii=False),
                     message.get("reply_to"),
                     json.dumps(message.get("reply_context") or {}, ensure_ascii=False),
+                    message["conversation"].get("chat_type", ""),
                     message["status"],
                     1,
                     message["created_at"],
@@ -376,6 +399,49 @@ def list_replies(platform: str, conversation_id: str, limit: int = 200) -> list[
             (platform, conversation_id, limit),
         ).fetchall()
         return [_row_to_reply(r) for r in rows]
+
+
+def list_outbound_conversations(platform: str | None = None, limit: int = 200) -> list[dict]:
+    """只存在出站消息、还没有入站消息的会话（主动发起的私聊）。
+
+    收件箱列表除了从 messages 聚合，也要把 replies 里有、messages 里还没有的会话
+    补进来，否则主动发出去的私聊在左边看不到。
+    """
+    sql = """
+        SELECT platform, conversation_id, conversation_name,
+               COUNT(*) AS total, MAX(created_at) AS last_at
+        FROM replies
+        WHERE 1 = 1
+    """
+    args: list = []
+    if platform:
+        sql += " AND platform = ?"
+        args.append(platform)
+    sql += " GROUP BY platform, conversation_id ORDER BY last_at DESC LIMIT ?"
+    args.append(limit)
+
+    with get_conn() as conn:
+        rows = conn.execute(sql, args).fetchall()
+        result = []
+        for row in rows:
+            last_reply = conn.execute(
+                "SELECT * FROM replies WHERE platform = ? AND conversation_id = ? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                (row["platform"], row["conversation_id"]),
+            ).fetchone()
+            result.append({
+                "platform": row["platform"],
+                "conversation_id": row["conversation_id"],
+                "conversation_name": row["conversation_name"],
+                "total": row["total"],
+                "unread": 0,
+                "pending": 0,
+                "last_at": row["last_at"],
+                "last_message": None,
+                "last_reply": _row_to_reply(last_reply) if last_reply else None,
+                "senders": [],
+            })
+    return result
 
 
 def list_conversations(platform: str | None = None, limit: int = 200) -> list[dict]:

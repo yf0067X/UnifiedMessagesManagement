@@ -229,6 +229,9 @@ class WeComAdapter(PlatformAdapter):
         conversation_id = payload.get("chatid") or payload.get("chat_id") or sender_id
         conversation_name = payload.get("chatname") or payload.get("chat_name") or conversation_id
 
+        # 企微应用回调单聊时会话 ID 就是发信人 userid；带独立 ChatId 的是群聊。
+        chat_type = "group" if conversation_id and conversation_id != sender_id else "direct"
+
         msg_type = (payload.get("msgtype") or payload.get("msg_type") or "text").lower()
         body = payload.get("text") or {}
         if not isinstance(body, dict):
@@ -270,7 +273,8 @@ class WeComAdapter(PlatformAdapter):
         return make_message(
             platform=self.name,
             event_id=event_id,
-            conversation={"id": conversation_id, "name": conversation_name},
+            conversation={"id": conversation_id, "name": conversation_name,
+                          "chat_type": chat_type},
             sender={"id": sender_id, "name": sender_name},
             msg_type=msg_type,
             content=content,

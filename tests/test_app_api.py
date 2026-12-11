@@ -175,5 +175,32 @@ class MessageFilterTest(ApiTestCase):
         self.assertEqual(0, resp.get_json()["count"])
 
 
+class DirectApiTest(ApiTestCase):
+    """主动发起私聊接口：参数缺失给 400，成功返回 ok。"""
+
+    def test_missing_receiver_is_400(self):
+        resp = self.client.post("/api/conversations/direct", json={"platform": "feishu", "text": "hi"})
+        self.assertEqual(400, resp.status_code)
+
+    def test_missing_text_is_400(self):
+        resp = self.client.post("/api/conversations/direct",
+                                json={"platform": "feishu", "receiver_id": "ou_x", "text": ""})
+        self.assertEqual(400, resp.status_code)
+
+    def test_success_returns_ok(self):
+        with mock.patch.object(service, "start_direct", return_value={
+            "result": "replied", "channel": "app", "platform_msg_id": "om_1",
+            "conversation": {"id": "ou_x", "name": "新人", "chat_type": "direct"},
+        }):
+            resp = self.client.post("/api/conversations/direct", json={
+                "platform": "feishu", "receiver_id": "ou_x",
+                "receiver_name": "新人", "text": "你好",
+            })
+        self.assertEqual(200, resp.status_code)
+        body = resp.get_json()
+        self.assertTrue(body["ok"])
+        self.assertEqual("ou_x", body["conversation"]["id"])
+
+
 if __name__ == "__main__":
     unittest.main()
